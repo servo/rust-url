@@ -1271,10 +1271,15 @@ impl Parser<'_> {
                     }
                     _ => {
                         self.check_url_code_point(c, &input);
+                        // https://url.spec.whatwg.org/#shorten-a-urls-path
+                        // "If url’s scheme is "file", path’s size is 1, and path[0] is a normalized Windows drive letter, then return."
+                        // https://url.spec.whatwg.org/#concept-basic-url-parser
+                        // "Remove all ASCII tab or newline from input."
+                        // A tab or newline flushes part of the current segment early, so only check the path before it.
                         if scheme_type.is_file()
-                            && self.serialization.len() > path_start
+                            && segment_start > path_start
                             && is_normalized_windows_drive_letter(
-                                &self.serialization[path_start + 1..],
+                                &self.serialization[path_start + 1..segment_start],
                             )
                         {
                             push_pending(
