@@ -108,7 +108,7 @@ impl Idna {
     #[allow(clippy::wrong_self_convention)] // Retain old weirdness in deprecated API
     pub fn to_unicode(&mut self, domain: &str, out: &mut String) -> Result<(), Errors> {
         let mapped = map_transitional(domain, self.config.transitional_processing);
-        match Uts46::new().process(
+        match Uts46::new().process_impl(
             mapped.as_bytes(),
             self.config.deny_list(),
             self.config.hyphens(),
@@ -116,6 +116,7 @@ impl Idna {
             |_, _, _| true,
             out,
             None,
+            false,
         ) {
             Ok(ProcessingSuccess::Passthrough) => {
                 out.push_str(&mapped);

@@ -40,6 +40,9 @@ const PUNYCODE_DECODE_MAX_INPUT_LENGTH: usize = 2000;
 /// the denial-of-service scaling does not depend on BMP vs.
 /// non-BMP: only the scalar values matter.)
 ///
+/// Like in ICU4C, this limit is not applied by _ToUnicode_,
+/// which never Punycode-encodes.
+///
 /// https://unicode-org.atlassian.net/browse/ICU-13727
 const PUNYCODE_ENCODE_MAX_INPUT_LENGTH: usize = 1000;
 
@@ -613,7 +616,8 @@ impl Uts46 {
         ascii_deny_list: AsciiDenyList,
         hyphens: Hyphens,
     ) -> (Cow<'a, str>, Result<(), crate::Errors>) {
-        self.to_user_interface(domain_name, ascii_deny_list, hyphens, |_, _, _| true)
+        // ToUnicode never Punycode-encodes, so the encode limit does not apply.
+        self.to_user_interface_impl(domain_name, ascii_deny_list, hyphens, |_, _, _| true, false)
     }
 
     /// Performs the [ToUnicode](https://www.unicode.org/reports/tr46/#ToUnicode) operation
@@ -669,8 +673,25 @@ impl Uts46 {
         hyphens: Hyphens,
         output_as_unicode: OutputUnicode,
     ) -> (Cow<'a, str>, Result<(), crate::Errors>) {
+        self.to_user_interface_impl(
+            domain_name,
+            ascii_deny_list,
+            hyphens,
+            output_as_unicode,
+            true,
+        )
+    }
+
+    fn to_user_interface_impl<'a, OutputUnicode: FnMut(&[char], &[char], bool) -> bool>(
+        &self,
+        domain_name: &'a [u8],
+        ascii_deny_list: AsciiDenyList,
+        hyphens: Hyphens,
+        output_as_unicode: OutputUnicode,
+        enforce_punycode_encode_limit: bool,
+    ) -> (Cow<'a, str>, Result<(), crate::Errors>) {
         let mut s = String::new();
-        match self.process(
+        match self.process_impl(
             domain_name,
             ascii_deny_list,
             hyphens,
@@ -678,6 +699,7 @@ impl Uts46 {
             output_as_unicode,
             &mut s,
             None,
+            enforce_punycode_encode_limit,
         ) {
             // SAFETY: `ProcessingSuccess::Passthrough` asserts that `domain_name` is ASCII.
             Ok(ProcessingSuccess::Passthrough) => (
@@ -776,9 +798,38 @@ impl Uts46 {
         ascii_deny_list: AsciiDenyList,
         hyphens: Hyphens,
         error_policy: ErrorPolicy,
+        output_as_unicode: OutputUnicode,
+        sink: &mut W,
+        ascii_sink: Option<&mut W>,
+    ) -> Result<ProcessingSuccess, ProcessingError> {
+        self.process_impl(
+            domain_name,
+            ascii_deny_list,
+            hyphens,
+            error_policy,
+            output_as_unicode,
+            sink,
+            ascii_sink,
+            true,
+        )
+    }
+
+    /// `enforce_punycode_encode_limit` must be `true` unless the caller guarantees
+    /// that no label gets Punycode-encoded (i.e. _ToUnicode_).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn process_impl<
+        W: Write + ?Sized,
+        OutputUnicode: FnMut(&[char], &[char], bool) -> bool,
+    >(
+        &self,
+        domain_name: &[u8],
+        ascii_deny_list: AsciiDenyList,
+        hyphens: Hyphens,
+        error_policy: ErrorPolicy,
         mut output_as_unicode: OutputUnicode,
         sink: &mut W,
         ascii_sink: Option<&mut W>,
+        enforce_punycode_encode_limit: bool,
     ) -> Result<ProcessingSuccess, ProcessingError> {
         let fail_fast = error_policy == ErrorPolicy::FailFast;
         let mut domain_buffer = SmallVec::<[char; 253]>::new();
@@ -790,6 +841,7 @@ impl Uts46 {
             ascii_deny_list,
             hyphens,
             fail_fast,
+            enforce_punycode_encode_limit,
             &mut domain_buffer,
             &mut already_punycode,
         );
@@ -1045,6 +1097,7 @@ impl Uts46 {
     }
 
     /// The part of `process` that doesn't need to be generic over the sink.
+    #[allow(clippy::too_many_arguments)]
     #[inline(always)]
     fn process_inner<'a>(
         &self,
@@ -1052,6 +1105,7 @@ impl Uts46 {
         ascii_deny_list: AsciiDenyList,
         hyphens: Hyphens,
         fail_fast: bool,
+        enforce_punycode_encode_limit: bool,
         domain_buffer: &mut SmallVec<[char; 253]>,
         already_punycode: &mut SmallVec<[AlreadyAsciiLabel<'a>; 8]>,
     ) -> (usize, bool, bool) {
@@ -1073,6 +1127,7 @@ impl Uts46 {
                     ascii_deny_list,
                     hyphens,
                     fail_fast,
+                    enforce_punycode_encode_limit,
                     domain_buffer,
                     already_punycode,
                     most_recent_label_start.as_slice(),
@@ -1096,6 +1151,7 @@ impl Uts46 {
         ascii_deny_list: AsciiDenyList,
         hyphens: Hyphens,
         fail_fast: bool,
+        enforce_punycode_encode_limit: bool,
         domain_buffer: &mut SmallVec<[char; 253]>,
         already_punycode: &mut SmallVec<[AlreadyAsciiLabel<'a>; 8]>,
         tail: &'a [u8],
@@ -1178,6 +1234,7 @@ impl Uts46 {
                                     &mut had_errors,
                                     true,
                                     true,
+                                    enforce_punycode_encode_limit,
                                 ) {
                                     return (0, false, true);
                                 }
@@ -1352,6 +1409,7 @@ impl Uts46 {
                                 &mut had_errors,
                                 first_needs_combining_mark_check,
                                 needs_contextj_check,
+                                enforce_punycode_encode_limit,
                             ) {
                                 return (0, false, true);
                             }
@@ -1539,6 +1597,7 @@ impl Uts46 {
         false
     }
 
+    #[allow(clippy::too_many_arguments)]
     #[inline(never)]
     fn check_label(
         &self,
@@ -1548,6 +1607,7 @@ impl Uts46 {
         had_errors: &mut bool,
         first_needs_combining_mark_check: bool,
         needs_contextj_check: bool,
+        enforce_punycode_encode_limit: bool,
     ) -> bool {
         if hyphens != Hyphens::Allow
             && check_hyphens(
@@ -1622,7 +1682,10 @@ impl Uts46 {
             }
         }
 
-        if !is_ascii(mut_label) && mut_label.len() > PUNYCODE_ENCODE_MAX_INPUT_LENGTH {
+        if enforce_punycode_encode_limit
+            && !is_ascii(mut_label)
+            && mut_label.len() > PUNYCODE_ENCODE_MAX_INPUT_LENGTH
+        {
             // Limit quadratic behavior
             // https://github.com/whatwg/url/issues/824
             // https://unicode-org.atlassian.net/browse/ICU-13727
