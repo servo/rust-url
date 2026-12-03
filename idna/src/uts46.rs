@@ -40,8 +40,9 @@ const PUNYCODE_DECODE_MAX_INPUT_LENGTH: usize = 2000;
 /// the denial-of-service scaling does not depend on BMP vs.
 /// non-BMP: only the scalar values matter.)
 ///
-/// Like in ICU4C, this limit is not applied by _ToUnicode_,
-/// which never Punycode-encodes.
+/// Like in ICU4C, this limit applies to [ToASCII](https://www.unicode.org/reports/tr46/#ToASCII),
+/// but not [ToUnicode](https://www.unicode.org/reports/tr46/#ToUnicode), which does not
+/// encode Unicode labels as Punycode.
 ///
 /// https://unicode-org.atlassian.net/browse/ICU-13727
 const PUNYCODE_ENCODE_MAX_INPUT_LENGTH: usize = 1000;
@@ -616,7 +617,8 @@ impl Uts46 {
         ascii_deny_list: AsciiDenyList,
         hyphens: Hyphens,
     ) -> (Cow<'a, str>, Result<(), crate::Errors>) {
-        // ToUnicode never Punycode-encodes, so the encode limit does not apply.
+        // ToUnicode (https://www.unicode.org/reports/tr46/#ToUnicode) does not encode
+        // Unicode labels as Punycode, so the encode limit does not apply.
         self.to_user_interface_impl(domain_name, ascii_deny_list, hyphens, |_, _, _| true, false)
     }
 
@@ -815,7 +817,8 @@ impl Uts46 {
     }
 
     /// `enforce_punycode_encode_limit` must be `true` unless the caller guarantees
-    /// that no label gets Punycode-encoded (i.e. _ToUnicode_).
+    /// that no label gets Punycode-encoded (i.e.
+    /// [ToUnicode](https://www.unicode.org/reports/tr46/#ToUnicode)).
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn process_impl<
         W: Write + ?Sized,
@@ -1687,6 +1690,7 @@ impl Uts46 {
             && mut_label.len() > PUNYCODE_ENCODE_MAX_INPUT_LENGTH
         {
             // Limit quadratic behavior
+            // https://www.unicode.org/reports/tr46/#ToASCII
             // https://github.com/whatwg/url/issues/824
             // https://unicode-org.atlassian.net/browse/ICU-13727
             if fail_fast {

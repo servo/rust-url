@@ -104,7 +104,7 @@ impl Idna {
         }
     }
 
-    /// [UTS 46 ToUnicode](http://www.unicode.org/reports/tr46/#ToUnicode)
+    /// [UTS 46 ToUnicode](https://www.unicode.org/reports/tr46/#ToUnicode)
     #[allow(clippy::wrong_self_convention)] // Retain old weirdness in deprecated API
     pub fn to_unicode(&mut self, domain: &str, out: &mut String) -> Result<(), Errors> {
         let mapped = map_transitional(domain, self.config.transitional_processing);
