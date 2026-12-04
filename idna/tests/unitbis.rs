@@ -424,3 +424,62 @@ fn bidi_error_in_ascii_label_marks_errors() {
         assert_eq!(ui, expected, "unexpected output for {:?}", input);
     }
 }
+
+/// The Punycode encode length limit applies to ToASCII but not to ToUnicode,
+/// which never Punycode-encodes. https://github.com/whatwg/url/issues/824
+#[test]
+fn test_punycode_encode_limit_not_applied_by_to_unicode() {
+    let config = idna::uts46::Uts46::new();
+    let to_ascii = |s: &str| {
+        config
+            .to_ascii(
+                s.as_bytes(),
+                AsciiDenyList::URL,
+                Hyphens::Allow,
+                DnsLength::Ignore,
+            )
+            .map(|s| s.into_owned())
+    };
+    let to_unicode = |s: &str| {
+        let (out, result) = config.to_unicode(s.as_bytes(), AsciiDenyList::URL, Hyphens::Allow);
+        (out.into_owned(), result)
+    };
+
+    let at_limit: String = "ü".repeat(1000);
+    let over_limit: String = "ü".repeat(1001);
+    let ace_at_limit = format!("xn--{}", idna::punycode::encode_str(&at_limit).unwrap());
+    let ace_over_limit = format!("xn--{}", idna::punycode::encode_str(&over_limit).unwrap());
+
+    // ToASCII is limited.
+    assert_eq!(to_ascii(&at_limit).unwrap(), ace_at_limit);
+    assert!(to_ascii(&over_limit).is_err());
+    assert!(to_ascii(&format!("a.{over_limit}.com")).is_err());
+    assert!(to_ascii(&ace_over_limit).is_err());
+
+    // ToUnicode is not limited, including for decoded Punycode labels.
+    for (input, expected) in [
+        (at_limit.clone(), at_limit.clone()),
+        (over_limit.clone(), over_limit.clone()),
+        (format!("a.{over_limit}.com"), format!("a.{over_limit}.com")),
+        (ace_at_limit.clone(), at_limit.clone()),
+        (ace_over_limit.clone(), over_limit.clone()),
+    ] {
+        let (out, result) = to_unicode(&input);
+        assert!(result.is_ok());
+        assert_eq!(out, expected);
+    }
+    let (out, result) = idna::domain_to_unicode(&over_limit);
+    assert!(result.is_ok());
+    assert_eq!(out, over_limit);
+    #[allow(deprecated)]
+    {
+        let (out, result) = idna::Config::default().to_unicode(&ace_over_limit);
+        assert!(result.is_ok());
+        assert_eq!(out, over_limit);
+    }
+
+    // The decode limit is retained in both directions.
+    let decode_over_limit = format!("xn--{}", "a".repeat(2001));
+    assert!(to_unicode(&decode_over_limit).1.is_err());
+    assert!(to_ascii(&decode_over_limit).is_err());
+}
