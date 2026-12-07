@@ -526,6 +526,17 @@ impl Parser<'_> {
                 } else {
                     let path_start = self.serialization.len();
                     self.serialization.push('/');
+                    // Path start state consumes the leading slash for special URLs
+                    // (https://url.spec.whatwg.org/#path-start-state), so drop it here
+                    // instead of handing the full remainder to parse_path.
+                    let remaining = match remaining.split_first() {
+                        (Some('/'), rest) => rest,
+                        (Some('\\'), rest) => {
+                            self.log_violation(Backslash);
+                            rest
+                        }
+                        _ => remaining,
+                    };
                     self.parse_path(SchemeType::File, &mut has_host, path_start, remaining)
                 };
 
@@ -1356,14 +1367,13 @@ impl Parser<'_> {
                 break;
             }
         }
-        if scheme_type.is_file() {
-            // while url’s path’s size is greater than 1
-            // and url’s path[0] is the empty string,
-            // validation error, remove the first item from url’s path.
-            //FIXME: log violation
-            let path = self.serialization.split_off(path_start);
+        // Shorten a URL's path removes only the last item; nothing removes
+        // leading empty segments (https://url.spec.whatwg.org/#shorten-a-urls-path).
+        // A file URL still needs a path, so keep at least "/" here; the path
+        // serializer emits "/" plus each segment, empty ones included
+        // (https://url.spec.whatwg.org/#url-serializing).
+        if scheme_type.is_file() && self.serialization.len() == path_start {
             self.serialization.push('/');
-            self.serialization.push_str(path.trim_start_matches('/'));
         }
 
         input

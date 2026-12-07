@@ -1450,6 +1450,27 @@ fn test_set_path_double_dot_on_file_root() {
 }
 
 #[test]
+fn test_file_url_dot_segments_keep_empty_segments() {
+    assert_eq!(
+        Url::parse("file://localhost//a//../..").unwrap().as_str(),
+        "file:////"
+    );
+    assert_eq!(
+        Url::parse("file://localhost//a//../..//foo")
+            .unwrap()
+            .as_str(),
+        "file://///foo"
+    );
+    assert_eq!(
+        Url::parse("file://localhost//a//..").unwrap().as_str(),
+        "file:////a/"
+    );
+    assert_eq!(Url::parse("file:////foo").unwrap().as_str(), "file:////foo");
+    assert_eq!(Url::parse("file:////").unwrap().as_str(), "file:////");
+    assert_eq!(Url::parse("file://localhost").unwrap().as_str(), "file:///");
+}
+
+#[test]
 fn issue_1155() {
     assert_eq!(
         Url::parse("htup://a:b@c:2\\9/"),
