@@ -1458,3 +1458,17 @@ fn issue_1155() {
     let url = Url::parse("http://a:b@c:2\\9/").unwrap();
     assert_eq!(url.as_str(), "http://a:b@c:2/9/");
 }
+
+#[test]
+fn test_empty_host_after_at_sign_non_special() {
+    // URL Standard authority state: if "@" was seen and the host buffer is empty
+    // at EOF, "/", "?" or "#", parsing fails, for any scheme.
+    for input in ["foo://@", "foo://:@", "foo://:@#y", "foo://@?x", "foo://@/"] {
+        assert_eq!(
+            Url::parse(input),
+            Err(url::ParseError::EmptyHost),
+            "input: {input}"
+        );
+    }
+    assert_eq!(Url::parse("foo://@h/").unwrap().as_str(), "foo://h/");
+}
