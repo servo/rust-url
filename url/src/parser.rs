@@ -1428,6 +1428,15 @@ impl Parser<'_> {
                 }
                 Some((c, utf8_c)) => {
                     self.check_url_code_point(c, &input);
+                    // A space directly before `?` or `#` is percent-encoded, so that
+                    // it is not lost when the query or fragment is later removed.
+                    if c == ' '
+                        && self.context == Context::UrlParser
+                        && matches!(input.clone().next_utf8(), Some(('?', _)) | Some(('#', _)))
+                    {
+                        self.serialization.push_str("%20");
+                        continue;
+                    }
                     self.serialization
                         .extend(utf8_percent_encode(utf8_c, CONTROLS));
                 }

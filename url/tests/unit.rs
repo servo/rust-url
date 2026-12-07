@@ -70,12 +70,15 @@ fn test_relative_empty() {
 #[test]
 fn test_strip_trailing_spaces_from_opaque_path() {
     let mut url: Url = "data:space   ?query".parse().unwrap();
+    // The parser already encodes the last space before `?` as %20 (opaque path state),
+    // so removing the query leaves it in place.
+    assert_eq!(url.as_str(), "data:space  %20?query");
     url.set_query(None);
-    assert_eq!(url.as_str(), "data:space");
+    assert_eq!(url.as_str(), "data:space  %20");
 
     let mut url: Url = "data:space   #hash".parse().unwrap();
     url.set_fragment(None);
-    assert_eq!(url.as_str(), "data:space");
+    assert_eq!(url.as_str(), "data:space  %20");
 }
 
 #[test]
@@ -1457,4 +1460,20 @@ fn issue_1155() {
     );
     let url = Url::parse("http://a:b@c:2\\9/").unwrap();
     assert_eq!(url.as_str(), "http://a:b@c:2/9/");
+}
+
+#[test]
+fn test_opaque_path_space_before_query_or_fragment() {
+    // https://url.spec.whatwg.org/#opaque-path-state
+    for (input, href) in [
+        ("non-special:opaque  ?hi", "non-special:opaque %20?hi"),
+        ("non-special:opaque  #hi", "non-special:opaque %20#hi"),
+        (
+            "non-special:opaque \t\t  \t#hi",
+            "non-special:opaque  %20#hi",
+        ),
+        ("non-special:opaque  ", "non-special:opaque"),
+    ] {
+        assert_eq!(Url::parse(input).unwrap().as_str(), href, "{input:?}");
+    }
 }
