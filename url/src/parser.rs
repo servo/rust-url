@@ -881,20 +881,23 @@ impl Parser<'_> {
             }
             char_count += 1;
         }
-        let (mut userinfo_char_count, remaining) = match last_at {
-            None => return Ok((to_u32(self.serialization.len())?, input)),
-            Some((0, remaining)) => {
-                // Otherwise, if one of the following is true
-                // c is the EOF code point, U+002F (/), U+003F (?), or U+0023 (#)
-                // url is special and c is U+005C (\)
-                // If @ flag is set and buffer is the empty string, validation error, return failure.
-                if let (Some(c), _) = remaining.split_first() {
+        // Otherwise, if one of the following is true
+        // c is the EOF code point, U+002F (/), U+003F (?), or U+0023 (#)
+        // url is special and c is U+005C (\)
+        // If @ flag is set and buffer is the empty string, validation error, return failure.
+        if let Some((_, after_at)) = &last_at {
+            match after_at.clone().split_first() {
+                (None, _) => return Err(ParseError::EmptyHost),
+                (Some(c), _) => {
                     if c == '/' || c == '?' || c == '#' || (scheme_type.is_special() && c == '\\') {
                         return Err(ParseError::EmptyHost);
                     }
                 }
-                return Ok((to_u32(self.serialization.len())?, remaining));
             }
+        }
+        let (mut userinfo_char_count, remaining) = match last_at {
+            None => return Ok((to_u32(self.serialization.len())?, input)),
+            Some((0, remaining)) => return Ok((to_u32(self.serialization.len())?, remaining)),
             Some(x) => x,
         };
 
