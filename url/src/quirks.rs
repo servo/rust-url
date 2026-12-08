@@ -254,8 +254,12 @@ pub fn set_port(url: &mut Url, new_port: &str) -> Result<(), ()> {
             return Err(());
         }
         let input = Input::new_no_trim(new_port);
-        // Only the empty string removes the port, not one that is empty
-        // once tabs and newlines are ignored.
+        // Per https://url.spec.whatwg.org/#dom-url-port, only the raw empty
+        // string clears the port. Any non-empty value enters the basic URL
+        // parser (https://url.spec.whatwg.org/#concept-basic-url-parser) with
+        // port state override (https://url.spec.whatwg.org/#port-state), which
+        // strips ASCII tab/newline and returns without modifying the port when
+        // the buffer is empty.
         if !new_port.is_empty() && input.is_empty() {
             return Err(());
         }
