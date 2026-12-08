@@ -64,4 +64,3 @@
 <sc:space ?query> set search to <>
 <data:space  ?query#fragment> set search to <>
 <sc:space  ?query#fragment> set search to <>
-<https://domain.com:3000> set port to <\n\n\t\t>

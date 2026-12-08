@@ -253,11 +253,17 @@ pub fn set_port(url: &mut Url, new_port: &str) -> Result<(), ()> {
         if !url.has_host() || url.host() == Some(Host::Domain("")) || scheme == "file" {
             return Err(());
         }
-        result = Parser::parse_port(
-            Input::new_no_trim(new_port),
-            || default_port(scheme),
-            Context::Setter,
-        )
+        let input = Input::new_no_trim(new_port);
+        // Per https://url.spec.whatwg.org/#dom-url-port, only the raw empty
+        // string clears the port. Any non-empty value enters the basic URL
+        // parser (https://url.spec.whatwg.org/#concept-basic-url-parser) with
+        // port state override (https://url.spec.whatwg.org/#port-state), which
+        // strips ASCII tab/newline and returns without modifying the port when
+        // the buffer is empty.
+        if !new_port.is_empty() && input.is_empty() {
+            return Err(());
+        }
+        result = Parser::parse_port(input, || default_port(scheme), Context::Setter)
     }
     if let Ok((new_port, _remaining)) = result {
         url.set_port_internal(new_port);

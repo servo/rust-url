@@ -1375,6 +1375,22 @@ fn issue_974() {
     assert_eq!(url.port(), Some(8000));
 }
 
+#[test]
+fn test_quirks_set_port_tab_and_newline_only() {
+    let mut url = url::Url::parse("https://domain.com:3000").unwrap();
+
+    for input in ["\n\n\t\t", "\r\n\t"] {
+        assert_eq!(url::quirks::set_port(&mut url, input), Err(()));
+        assert_eq!(url.port(), Some(3000));
+    }
+
+    assert_eq!(url::quirks::set_port(&mut url, "\t\n8080\r"), Ok(()));
+    assert_eq!(url.port(), Some(8080));
+
+    assert_eq!(url::quirks::set_port(&mut url, ""), Ok(()));
+    assert_eq!(url.port(), None);
+}
+
 #[cfg(feature = "serde")]
 #[test]
 fn serde_error_message() {
