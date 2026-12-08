@@ -551,12 +551,7 @@ impl Url {
         }
 
         // Add `..` segments for the remainder of the base path
-        for base_path_segment in base_path {
-            // Skip empty last segments
-            if base_path_segment.is_empty() {
-                break;
-            }
-
+        for _ in base_path {
             if !relative.is_empty() {
                 relative.push('/');
             }
