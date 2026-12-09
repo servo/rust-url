@@ -83,7 +83,15 @@ impl Host<String> {
     }
 
     /// <https://url.spec.whatwg.org/#concept-opaque-host-parser>
+    ///
+    /// An [opaque host](https://url.spec.whatwg.org/#opaque-host) is a non-empty string,
+    /// so empty input returns `Err(ParseError::EmptyHost)`, like [`Host::parse`].
     pub fn parse_opaque(input: &str) -> Result<Self, ParseError> {
+        // URLs with an empty host are handled by the URL parser, which keeps
+        // calling `parse_opaque_cow` directly.
+        if input.is_empty() {
+            return Err(ParseError::EmptyHost);
+        }
         Host::<Cow<str>>::parse_opaque_cow(input.into()).map(|i| i.into_owned())
     }
 }
