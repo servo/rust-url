@@ -1309,7 +1309,11 @@ impl Parser<'_> {
                     debug_assert!(self.serialization.as_bytes()[segment_start - 1] == b'/');
                     self.serialization.truncate(segment_start);
                     if self.serialization.ends_with('/')
-                        && Parser::last_slash_can_be_removed(&self.serialization, path_start)
+                        && Parser::last_slash_can_be_removed(
+                            &self.serialization,
+                            path_start,
+                            scheme_type,
+                        )
                     {
                         self.serialization.pop();
                     }
@@ -1369,7 +1373,11 @@ impl Parser<'_> {
         input
     }
 
-    fn last_slash_can_be_removed(serialization: &str, path_start: usize) -> bool {
+    fn last_slash_can_be_removed(
+        serialization: &str,
+        path_start: usize,
+        scheme_type: SchemeType,
+    ) -> bool {
         let last_slash = serialization.len() - 1;
         // Do not remove the root slash, or the slash that ends `file://`.
         // The path is still empty there when a setter parses into it.
@@ -1380,9 +1388,13 @@ impl Parser<'_> {
         // Parsing is quadratic when every double-dot segment at the root
         // searches the scheme and the authority too.
         match serialization[path_start..last_slash].rfind('/') {
-            // Do not remove a windows drive letter slash
+            // https://url.spec.whatwg.org/#shorten-a-urls-path
+            // "If url’s scheme is "file", path’s size is 1, and path[0] is a normalized Windows drive letter, then return."
             Some(slash) => {
-                !path_starts_with_windows_drive_letter(&serialization[path_start + slash..])
+                let segment_start = path_start + slash;
+                !(scheme_type.is_file()
+                    && is_first_path_segment(serialization, path_start, segment_start)
+                    && path_starts_with_windows_drive_letter(&serialization[segment_start..]))
             }
             None => false,
         }
@@ -1410,8 +1422,9 @@ impl Parser<'_> {
             let slash_position = self.serialization[path_start..].rfind('/').unwrap();
             // + 1 since rfind returns the position before the slash.
             let segment_start = path_start + slash_position + 1;
-            // Don’t pop a Windows drive letter
+            // Don’t pop a Windows drive letter that is the first segment of a file URL path
             if !(scheme_type.is_file()
+                && is_first_path_segment(&self.serialization, path_start, segment_start)
                 && is_normalized_windows_drive_letter(&self.serialization[segment_start..]))
             {
                 self.serialization.truncate(segment_start);
@@ -1775,6 +1788,15 @@ pub fn is_windows_drive_letter(segment: &str) -> bool {
 
 /// Whether path starts with a root slash
 /// and a windows drive letter eg: "/c:" or "/a:/"
+/// Whether the path segment at `segment_start` is the first one, i.e. only slashes precede it.
+///
+/// A file URL path can temporarily start with extra slashes while it is parsed.
+fn is_first_path_segment(serialization: &str, path_start: usize, segment_start: usize) -> bool {
+    serialization[path_start..segment_start]
+        .bytes()
+        .all(|b| b == b'/')
+}
+
 fn path_starts_with_windows_drive_letter(s: &str) -> bool {
     if let Some(c) = s.as_bytes().first() {
         matches!(c, b'/' | b'\\' | b'?' | b'#') && starts_with_windows_drive_letter(&s[1..])

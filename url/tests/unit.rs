@@ -1474,3 +1474,34 @@ fn issue_1155() {
     let url = Url::parse("http://a:b@c:2\\9/").unwrap();
     assert_eq!(url.as_str(), "http://a:b@c:2/9/");
 }
+
+/// <https://url.spec.whatwg.org/#shorten-a-urls-path>
+/// Only a Windows drive letter that is the first segment of a file URL path survives `..`.
+#[test]
+fn issue_1113() {
+    let tests = [
+        ("https://example.com/a/c:/..", "https://example.com/a/"),
+        ("https://example.com/c:/..", "https://example.com/"),
+        ("foo://h/a/c:/..", "foo://h/a/"),
+        ("file:///a/c:/..", "file:///a/"),
+        ("file:///a/c|/..", "file:///a/"),
+        ("file:///C:/a/c:/..", "file:///C:/a/"),
+        ("file:///c:/..", "file:///c:/"),
+        ("file:///c:/../..", "file:///c:/"),
+        ("file:///c:/a/../..", "file:///c:/"),
+    ];
+
+    for (input, expected) in &tests {
+        let url1 = Url::parse(input).unwrap();
+        assert_eq!(url1.as_str(), *expected, "input: {input:?}");
+        let url2 = Url::parse(url1.as_str()).unwrap();
+        assert_eq!(url2, url1, "input: {input:?}");
+    }
+
+    let mut url = Url::parse("https://example.com/").unwrap();
+    url.set_path("/a/c:/..");
+    assert_eq!(url.as_str(), "https://example.com/a/");
+
+    let base = Url::parse("file:///a/c:/b").unwrap();
+    assert_eq!(base.join("..").unwrap().as_str(), "file:///a/");
+}
