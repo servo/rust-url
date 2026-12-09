@@ -2051,8 +2051,15 @@ impl Url {
         } else if self.has_host() {
             if scheme_type.is_special() && !scheme_type.is_file() {
                 return Err(ParseError::EmptyHost);
-            } else if self.serialization.len() == self.path_start as usize {
-                self.serialization.push('/');
+            } else if self.path().is_empty() {
+                // The path may be followed by a query or fragment, so insert rather than push.
+                self.serialization.insert(self.path_start as usize, '/');
+                if let Some(ref mut index) = self.query_start {
+                    *index += 1
+                }
+                if let Some(ref mut index) = self.fragment_start {
+                    *index += 1
+                }
             }
             debug_assert!(self.byte_at(self.scheme_end) == b':');
             debug_assert!(self.byte_at(self.path_start) == b'/');
@@ -2070,6 +2077,7 @@ impl Url {
             self.username_end = new_path_start;
             self.host_start = new_path_start;
             self.host_end = new_path_start;
+            self.host = HostInternal::None;
             self.port = None;
             if let Some(ref mut index) = self.query_start {
                 *index -= offset
