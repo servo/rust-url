@@ -1474,3 +1474,18 @@ fn issue_1155() {
     let url = Url::parse("http://a:b@c:2\\9/").unwrap();
     assert_eq!(url.as_str(), "http://a:b@c:2/9/");
 }
+
+/// <https://url.spec.whatwg.org/#opaque-host>
+/// An opaque host is a non-empty string; the empty host is a separate concept.
+#[test]
+fn issue_1112() {
+    assert_eq!(Host::parse_opaque(""), Err(url::ParseError::EmptyHost));
+    assert_eq!(Host::parse(""), Err(url::ParseError::EmptyHost));
+    assert_eq!(Host::parse_opaque("h"), Ok(Host::Domain("h".to_owned())));
+
+    // URLs with a non-special scheme can still have an empty host.
+    assert_eq!(Url::parse("a:///x").unwrap().as_str(), "a:///x");
+    let mut url = Url::parse("a://h/x").unwrap();
+    url.set_host(Some("")).unwrap();
+    assert_eq!(url.as_str(), "a:///x");
+}
