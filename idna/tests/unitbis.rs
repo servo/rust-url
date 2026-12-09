@@ -1,6 +1,8 @@
 use idna::uts46::AsciiDenyList;
 use idna::uts46::DnsLength;
+use idna::uts46::ErrorPolicy;
 use idna::uts46::Hyphens;
+use idna::uts46::ProcessingError;
 
 /// https://github.com/servo/rust-url/issues/373
 #[test]
@@ -371,6 +373,56 @@ fn upper_case_ascii_in_punycode() {
         config.to_unicode("xn--A-1ga".as_bytes(), AsciiDenyList::STD3, Hyphens::Check);
     assert!(result.is_ok());
     assert_eq!(&unicode, "aö");
+}
+
+/// https://github.com/servo/rust-url/issues/1181
+#[test]
+fn bidi_error_in_ascii_label_marks_errors() {
+    let uts = idna::uts46::Uts46::new();
+
+    // ASCII label failing CheckBidi (leading digit) after a Punycode RTL label.
+    let mut sink = String::new();
+    let res = uts.process(
+        b"xn--ngbrx4e.0ab",
+        AsciiDenyList::EMPTY,
+        Hyphens::Allow,
+        ErrorPolicy::MarkErrors,
+        |_, _, _| false,
+        &mut sink,
+        None,
+    );
+    assert_eq!(res, Err(ProcessingError::ValidityError));
+    assert_eq!(sink, "xn--ngbrx4e.\u{FFFD}ab");
+
+    let (ui, res) = uts.to_user_interface(
+        b"xn--ngbrx4e.0ab",
+        AsciiDenyList::EMPTY,
+        Hyphens::Allow,
+        |_, _, _| false,
+    );
+    assert!(res.is_err());
+    assert_eq!(ui, "xn--ngbrx4e.\u{FFFD}ab");
+
+    let (unicode, res) = uts.to_unicode(b"xn--ngbrx4e.0ab", AsciiDenyList::EMPTY, Hyphens::Allow);
+    assert!(res.is_err());
+    assert!(unicode.ends_with(".\u{FFFD}ab"));
+
+    // Invalid ASCII label before RTL label, mixed-case, trailing dot, and passthrough prefix.
+    for (input, expected) in [
+        (&b"0ab.xn--ngbrx4e"[..], "\u{FFFD}ab.xn--ngbrx4e"),
+        (&b"xn--ngbrx4e.0AB"[..], "xn--ngbrx4e.\u{FFFD}ab"),
+        (&b"xn--ngbrx4e.0ab."[..], "xn--ngbrx4e.\u{FFFD}ab."),
+        (&b"a.xn--ngbrx4e.0ab"[..], "a.xn--ngbrx4e.\u{FFFD}ab"),
+        // Last-character CheckBidi failure in LTR ASCII label (trailing hyphen).
+        (&b"xn--ngbrx4e.a-"[..], "xn--ngbrx4e.a\u{FFFD}"),
+        // Middle-character CheckBidi failure in LTR ASCII label (whitespace).
+        (&b"xn--ngbrx4e.a b"[..], "xn--ngbrx4e.a\u{FFFD}b"),
+    ] {
+        let (ui, res) =
+            uts.to_user_interface(input, AsciiDenyList::EMPTY, Hyphens::Allow, |_, _, _| false);
+        assert!(res.is_err(), "expected error for {:?}", input);
+        assert_eq!(ui, expected, "unexpected output for {:?}", input);
+    }
 }
 
 /// The Punycode encode length limit applies to ToASCII but not to ToUnicode,
