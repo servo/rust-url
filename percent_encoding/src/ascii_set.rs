@@ -53,15 +53,25 @@ impl AsciiSet {
         !byte.is_ascii() || self.contains(byte)
     }
 
+    /// Return a copy of the set with `byte` added.
+    ///
+    /// Non-ASCII bytes are always percent-encoded, so adding one leaves the set unchanged.
     pub const fn add(&self, byte: u8) -> Self {
         let mut mask = self.mask;
-        mask[byte as usize / BITS_PER_CHUNK] |= 1 << (byte as usize % BITS_PER_CHUNK);
+        if byte.is_ascii() {
+            mask[byte as usize / BITS_PER_CHUNK] |= 1 << (byte as usize % BITS_PER_CHUNK);
+        }
         Self { mask }
     }
 
+    /// Return a copy of the set with `byte` removed.
+    ///
+    /// Non-ASCII bytes are always percent-encoded, so removing one leaves the set unchanged.
     pub const fn remove(&self, byte: u8) -> Self {
         let mut mask = self.mask;
-        mask[byte as usize / BITS_PER_CHUNK] &= !(1 << (byte as usize % BITS_PER_CHUNK));
+        if byte.is_ascii() {
+            mask[byte as usize / BITS_PER_CHUNK] &= !(1 << (byte as usize % BITS_PER_CHUNK));
+        }
         Self { mask }
     }
 
@@ -187,6 +197,17 @@ mod tests {
         let not_set = !set;
         assert!(!not_set.contains(b'A'));
         assert!(not_set.contains(b'C'));
+    }
+
+    /// `add` and `remove` used to index past the end of the mask for bytes >= 0x80.
+    #[test]
+    fn add_remove_non_ascii_is_noop() {
+        for byte in 0x80..=0xFF {
+            assert_eq!(AsciiSet::EMPTY.add(byte), AsciiSet::EMPTY);
+            assert_eq!(CONTROLS.remove(byte), *CONTROLS);
+        }
+        const ADDED: AsciiSet = AsciiSet::EMPTY.add(0x80);
+        assert_eq!(ADDED, AsciiSet::EMPTY);
     }
 
     /// This test ensures that we can get the union of two sets as a constant value, which is
