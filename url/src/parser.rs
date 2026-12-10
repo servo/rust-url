@@ -1399,11 +1399,13 @@ impl Parser<'_> {
         match serialization[path_start..last_slash].rfind('/') {
             // https://url.spec.whatwg.org/#shorten-a-urls-path
             // "If url’s scheme is "file", path’s size is 1, and path[0] is a normalized Windows drive letter, then return."
+            // `slash == 0` is the root slash, so the segment before the last slash is path[0].
             Some(slash) => {
-                let segment_start = path_start + slash;
                 !(scheme_type.is_file()
-                    && is_first_path_segment(serialization, path_start, segment_start)
-                    && path_starts_with_windows_drive_letter(&serialization[segment_start..]))
+                    && slash == 0
+                    && is_normalized_windows_drive_letter(
+                        &serialization[path_start + 1..last_slash],
+                    ))
             }
             None => false,
         }
@@ -1433,7 +1435,7 @@ impl Parser<'_> {
             let segment_start = path_start + slash_position + 1;
             // Don’t pop a Windows drive letter that is the first segment of a file URL path
             if !(scheme_type.is_file()
-                && is_first_path_segment(&self.serialization, path_start, segment_start)
+                && segment_start == path_start + 1
                 && is_normalized_windows_drive_letter(&self.serialization[segment_start..]))
             {
                 self.serialization.truncate(segment_start);
@@ -1793,25 +1795,6 @@ fn is_normalized_windows_drive_letter(segment: &str) -> bool {
 #[inline]
 pub fn is_windows_drive_letter(segment: &str) -> bool {
     segment.len() == 2 && starts_with_windows_drive_letter(segment)
-}
-
-/// Whether path starts with a root slash
-/// and a windows drive letter eg: "/c:" or "/a:/"
-/// Whether the path segment at `segment_start` is the first one, i.e. only slashes precede it.
-///
-/// A file URL path can temporarily start with extra slashes while it is parsed.
-fn is_first_path_segment(serialization: &str, path_start: usize, segment_start: usize) -> bool {
-    serialization[path_start..segment_start]
-        .bytes()
-        .all(|b| b == b'/')
-}
-
-fn path_starts_with_windows_drive_letter(s: &str) -> bool {
-    if let Some(c) = s.as_bytes().first() {
-        matches!(c, b'/' | b'\\' | b'?' | b'#') && starts_with_windows_drive_letter(&s[1..])
-    } else {
-        false
-    }
 }
 
 fn starts_with_windows_drive_letter(s: &str) -> bool {
