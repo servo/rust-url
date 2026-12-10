@@ -743,17 +743,24 @@ impl Parser<'_> {
             Some('/') | Some('\\') => {
                 let (slashes_count, remaining) = input.count_matching(|c| matches!(c, '/' | '\\'));
                 if slashes_count >= 2 {
-                    self.log_violation_if(SyntaxViolation::ExpectedDoubleSlash, || {
-                        input
-                            .clone()
-                            .take_while(|&c| matches!(c, '/' | '\\'))
-                            .collect::<String>()
-                            != "//"
-                    });
                     let scheme_end = base_url.scheme_end;
                     debug_assert!(base_url.byte_at(scheme_end) == b':');
                     self.serialization
                         .push_str(base_url.slice(..scheme_end + 1));
+                    if scheme_type.is_special() {
+                        // "special authority ignore slashes" state: every
+                        // following "/" or "\\" is skipped, so consume the
+                        // whole run. A run that is not exactly "//" reports
+                        // `ExpectedDoubleSlash` (special-scheme-missing-
+                        // following-solidus).
+                        self.log_violation_if(SyntaxViolation::ExpectedDoubleSlash, || {
+                            slashes_count != 2 || !input.starts_with("//")
+                        });
+                        return self.after_double_slash(remaining, scheme_type, scheme_end);
+                    }
+                    // Non-special "relative slash" state goes to the authority
+                    // state at the second "/" only: a third solidus starts an
+                    // empty opaque host. No validation error is reported.
                     if let Some(after_prefix) = input.split_prefix("//") {
                         return self.after_double_slash(after_prefix, scheme_type, scheme_end);
                     }

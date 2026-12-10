@@ -967,6 +967,76 @@ fn test_options_reuse() {
     assert_eq!(*violations.borrow(), vec!(ExpectedDoubleSlash, Backslash));
 }
 
+/// https://github.com/servo/rust-url/issues/1164
+#[test]
+fn test_relative_solidus_run_special_base() {
+    use url::SyntaxViolation::*;
+    let base = Url::parse("http://example.org/").unwrap();
+    // Every run of "/" or "\\" against a special base goes through the
+    // "special authority ignore slashes" state: all solidi are skipped and
+    // the next characters are the authority. A run that is not exactly "//"
+    // reports `ExpectedDoubleSlash` (special-scheme-missing-following-solidus).
+    let cases = [
+        ("///test", "http://test/"),
+        ("////test", "http://test/"),
+        ("/\\/test", "http://test/"),
+        ("\\//test", "http://test/"),
+        ("//test", "http://test/"),
+    ];
+    for (input, expected) in cases {
+        let violations = RefCell::new(Vec::new());
+        let url = Url::options()
+            .base_url(Some(&base))
+            .syntax_violation_callback(Some(&|v| violations.borrow_mut().push(v)))
+            .parse(input)
+            .unwrap_or_else(|e| panic!("{} against special base: {:?}", input, e));
+        assert_eq!(url.as_str(), expected, "input {:?}", input);
+        if input == "//test" {
+            assert!(
+                violations.borrow().is_empty(),
+                "input {:?}: {:?}",
+                input,
+                violations.borrow()
+            );
+        } else {
+            assert_eq!(
+                *violations.borrow(),
+                vec!(ExpectedDoubleSlash),
+                "input {:?}",
+                input
+            );
+        }
+    }
+    // A run with no authority characters at all still has an empty host.
+    assert!(base.join("///").is_err());
+    // Absolute control: already accepted via "special authority slashes".
+    assert_eq!(Url::parse("http:///test").unwrap().as_str(), "http://test/");
+}
+
+/// https://github.com/servo/rust-url/issues/1164
+#[test]
+fn test_relative_solidus_run_non_special_base() {
+    let base = Url::parse("foo://host/path").unwrap();
+    // Against a non-special base, "///q" takes the path relative slash state
+    // -> authority state -> host state: the third "/" starts an (empty)
+    // opaque host, "q" is the path, and no validation error is reported.
+    let violations = RefCell::new(Vec::new());
+    let url = Url::options()
+        .base_url(Some(&base))
+        .syntax_violation_callback(Some(&|v| violations.borrow_mut().push(v)))
+        .parse("///q")
+        .unwrap();
+    assert_eq!(url.as_str(), "foo:///q");
+    assert!(
+        violations.borrow().is_empty(),
+        "violations: {:?}",
+        violations.borrow()
+    );
+    // Controls: exactly "//" is an authority, absolute "foo:///q" is unchanged.
+    assert_eq!(base.join("//h/q").unwrap().as_str(), "foo://h/q");
+    assert_eq!(Url::parse("foo:///q").unwrap().as_str(), "foo:///q");
+}
+
 /// https://github.com/servo/rust-url/issues/505
 #[test]
 #[cfg(all(feature = "std", windows))]
