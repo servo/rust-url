@@ -526,6 +526,15 @@ impl Parser<'_> {
                 } else {
                     let path_start = self.serialization.len();
                     self.serialization.push('/');
+                    // https://url.spec.whatwg.org/#path-start-state
+                    // The path start state consumes a leading slash; pushing it above must not add an empty segment.
+                    let remaining = match remaining.split_first() {
+                        (Some(c @ ('/' | '\\')), rest) => {
+                            self.log_violation_if(Backslash, || c == '\\');
+                            rest
+                        }
+                        _ => remaining,
+                    };
                     self.parse_path(SchemeType::File, &mut has_host, path_start, remaining)
                 };
 
