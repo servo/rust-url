@@ -1489,6 +1489,14 @@ fn issue_1113() {
         ("file:///c:/..", "file:///c:/"),
         ("file:///c:/../..", "file:///c:/"),
         ("file:///c:/a/../..", "file:///c:/"),
+        ("file:///c|/..", "file:///c:/"),
+        ("file:///c:\\..", "file:///c:/"),
+        ("file://localhost/c:/..", "file:///c:/"),
+        // Not path[0]: the leading empty segment precedes the drive letter.
+        // The trailing `file:///` instead of `file://///` is the existing trim of leading empty segments.
+        ("file://///c:/..", "file:///"),
+        // Not path[0], and `c|` is not a normalized Windows drive letter.
+        ("file://host//c|/..", "file://host/"),
     ];
 
     for (input, expected) in &tests {
@@ -1501,6 +1509,16 @@ fn issue_1113() {
     let mut url = Url::parse("https://example.com/").unwrap();
     url.set_path("/a/c:/..");
     assert_eq!(url.as_str(), "https://example.com/a/");
+
+    for (path, expected) in [
+        ("/c:/..", "file:///c:/"),
+        ("/c|/..", "file:///c:/"),
+        ("//c:/..", "file:///"),
+    ] {
+        let mut url = Url::parse("file:///x").unwrap();
+        url.set_path(path);
+        assert_eq!(url.as_str(), expected, "path: {path:?}");
+    }
 
     let base = Url::parse("file:///a/c:/b").unwrap();
     assert_eq!(base.join("..").unwrap().as_str(), "file:///a/");
