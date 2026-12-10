@@ -1522,4 +1522,13 @@ fn issue_1113() {
 
     let base = Url::parse("file:///a/c:/b").unwrap();
     assert_eq!(base.join("..").unwrap().as_str(), "file:///a/");
+
+    // The backslash that starts the path after `localhost` is consumed by the path start state.
+    let violation = Cell::new(None);
+    let url = Url::options()
+        .syntax_violation_callback(Some(&|v| violation.set(Some(v))))
+        .parse("file://localhost\\c:/")
+        .unwrap();
+    assert_eq!(url.as_str(), "file:///c:/");
+    assert_eq!(violation.take(), Some(url::SyntaxViolation::Backslash));
 }
