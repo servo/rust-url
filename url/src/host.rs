@@ -10,7 +10,6 @@ use crate::net::{Ipv4Addr, Ipv6Addr};
 use alloc::borrow::Cow;
 use alloc::borrow::ToOwned;
 use alloc::string::String;
-use alloc::vec::Vec;
 use core::cmp;
 use core::fmt::{self, Formatter};
 
@@ -339,30 +338,40 @@ fn parse_ipv4number(mut input: &str) -> Result<Option<u32>, ()> {
 
 /// <https://url.spec.whatwg.org/#concept-ipv4-parser>
 fn parse_ipv4addr(input: &str) -> ParseResult<Ipv4Addr> {
-    let mut parts: Vec<&str> = input.split('.').collect();
-    if parts.last() == Some(&"") {
-        parts.pop();
-    }
-    if parts.len() > 4 {
-        return Err(ParseError::InvalidIpv4Address);
-    }
-    let mut numbers: Vec<u32> = Vec::new();
-    for part in parts {
+    // Iterate without allocating: at most 4 components are valid.
+    // A single trailing empty component (from a trailing '.') is ignored,
+    // matching the previous `parts.pop()` behaviour.
+    let mut numbers = [0u32; 4];
+    let mut len = 0usize;
+    let mut parts = input.split('.').peekable();
+    while let Some(part) = parts.next() {
+        // Skip a single trailing empty part.
+        if part.is_empty() && parts.peek().is_none() && len > 0 {
+            break;
+        }
+        if len >= 4 {
+            return Err(ParseError::InvalidIpv4Address);
+        }
         match parse_ipv4number(part) {
-            Ok(Some(n)) => numbers.push(n),
+            Ok(Some(n)) => numbers[len] = n,
             Ok(None) => return Err(ParseError::InvalidIpv4Address), // u32 overflow
             Err(()) => return Err(ParseError::InvalidIpv4Address),
         };
+        len += 1;
     }
-    let mut ipv4 = numbers.pop().expect("a non-empty list of numbers");
-    // Equivalent to: ipv4 >= 256 ** (4 − numbers.len())
-    if ipv4 > u32::MAX >> (8 * numbers.len() as u32) {
+    // `len` is at least 1 here: `ends_in_a_number` gates entry, and an
+    // empty first part makes `parse_ipv4number` fail above.
+    debug_assert!(len >= 1);
+    let mut ipv4 = numbers[len - 1];
+    let prefix_len = len - 1;
+    // Equivalent to: ipv4 >= 256 ** (4 - prefix_len)
+    if ipv4 > u32::MAX >> (8 * prefix_len as u32) {
         return Err(ParseError::InvalidIpv4Address);
     }
-    if numbers.iter().any(|x| *x > 255) {
+    if numbers[..prefix_len].iter().any(|x| *x > 255) {
         return Err(ParseError::InvalidIpv4Address);
     }
-    for (counter, n) in numbers.iter().enumerate() {
+    for (counter, n) in numbers[..prefix_len].iter().enumerate() {
         ipv4 += n << (8 * (3 - counter as u32))
     }
     Ok(Ipv4Addr::from(ipv4))

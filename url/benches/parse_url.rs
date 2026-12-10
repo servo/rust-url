@@ -107,6 +107,13 @@ fn punycode_rtl(bench: &mut Bencher) {
     bench.iter(|| black_box(url).parse::<Url>().unwrap());
 }
 
+fn ipv4_host(bench: &mut Bencher) {
+    let url = "http://192.168.0.1/bench";
+
+    bench.bytes = url.len() as u64;
+    bench.iter(|| black_box(url).parse::<Url>().unwrap());
+}
+
 fn url_to_file_path(bench: &mut Bencher) {
     let url = if cfg!(windows) {
         "file:///C:/dir/next_dir/sub_sub_dir/testing/testing.json"
@@ -136,6 +143,7 @@ benchmark_group!(
     punycode_ltr,
     unicode_rtl,
     punycode_rtl,
+    ipv4_host,
     url_to_file_path
 );
 benchmark_main!(benches);

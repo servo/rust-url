@@ -371,6 +371,22 @@ fn host() {
     assert!(Url::parse("http://2..2.3").is_err());
     assert!(Url::parse("http://42.0x1232131").is_err());
     assert!(Url::parse("http://192.168.0.257").is_err());
+    // More than 4 components is invalid, with or without a trailing dot.
+    assert!(Url::parse("http://1.2.3.4.5").is_err());
+    assert!(Url::parse("http://1.2.3.4.5.").is_err());
+    // A single trailing dot is ignored.
+    assert_host("http://1.2.3.4.", Host::Ipv4(Ipv4Addr::new(1, 2, 3, 4)));
+    assert_host("http://111.", Host::Ipv4(Ipv4Addr::new(0, 0, 0, 111)));
+    // Last-part range depends on the number of preceding parts.
+    assert!(Url::parse("http://1.2.3.256").is_err());
+    assert_host(
+        "http://1.2.65535",
+        Host::Ipv4(Ipv4Addr::new(1, 2, 255, 255)),
+    );
+    assert!(Url::parse("http://1.2.65536").is_err());
+    assert_host("http://2130706433", Host::Ipv4(Ipv4Addr::new(127, 0, 0, 1)));
+    // u32 overflow in a component.
+    assert!(Url::parse("http://4294967296").is_err());
 
     assert_eq!(Host::Domain("foo"), Host::Domain("foo").to_owned());
     assert_ne!(Host::Domain("foo"), Host::Domain("bar").to_owned());
