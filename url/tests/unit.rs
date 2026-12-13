@@ -68,6 +68,25 @@ fn test_relative_empty() {
 }
 
 #[test]
+fn long_opaque_paths_preserve_url_components() {
+    let with_diagnostics = Url::options().syntax_violation_callback(Some(&|_| {}));
+    for len in [0, 1, 31, 32, 33, 63, 64, 65, 129] {
+        for suffix in [
+            "=", "?a#b", "#c", "%FE", "%xy", "\tA", "\rB", "\nC", "\x7f", "\u{1f}", "é", "🚲",
+            " <a> ",
+        ] {
+            let input = format!("data:{prefix}{suffix}tail", prefix = "Q".repeat(len));
+            let reference = with_diagnostics.parse(&input).unwrap();
+            let parsed = Url::parse(&input).unwrap();
+            assert_eq!(parsed.as_str(), reference.as_str());
+            assert_eq!(parsed.path(), reference.path());
+            assert_eq!(parsed.query(), reference.query());
+            assert_eq!(parsed.fragment(), reference.fragment());
+        }
+    }
+}
+
+#[test]
 fn test_strip_trailing_spaces_from_opaque_path() {
     let mut url: Url = "data:space   ?query".parse().unwrap();
     url.set_query(None);

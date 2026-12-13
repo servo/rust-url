@@ -1420,6 +1420,24 @@ impl Parser<'_> {
     }
 
     pub fn parse_cannot_be_a_base_path<'i>(&mut self, mut input: Input<'i>) -> Input<'i> {
+        // Printable ASCII before a query or fragment needs no encoding in an opaque path.
+        if self.violation_fn.is_none() {
+            let remaining = input.chars.as_str();
+            let mut copied = 0;
+            for chunk in remaining.as_bytes().chunks_exact(32) {
+                let plain = chunk.iter().fold(true, |plain, &byte| {
+                    plain & (0x20..0x7f).contains(&byte) & (byte != b'?') & (byte != b'#')
+                });
+                if !plain {
+                    break;
+                }
+                copied += chunk.len();
+            }
+            if copied != 0 {
+                self.serialization.push_str(&remaining[..copied]);
+                input = Input::new_no_trim(&remaining[copied..]);
+            }
+        }
         loop {
             let input_before_c = input.clone();
             match input.next_utf8() {
