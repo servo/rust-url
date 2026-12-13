@@ -1426,6 +1426,18 @@ impl Parser<'_> {
                 Some(('?', _)) | Some(('#', _)) if self.context == Context::UrlParser => {
                     return input_before_c
                 }
+                Some((' ', _)) => {
+                    // A space directly before the query or fragment is encoded so the
+                    // opaque path never ends in a space.
+                    self.check_url_code_point(' ', &input);
+                    if self.context == Context::UrlParser
+                        && matches!(input.clone().next(), Some('?') | Some('#'))
+                    {
+                        self.serialization.push_str("%20");
+                    } else {
+                        self.serialization.push(' ');
+                    }
+                }
                 Some((c, utf8_c)) => {
                     self.check_url_code_point(c, &input);
                     self.serialization

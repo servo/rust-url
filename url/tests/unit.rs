@@ -69,13 +69,18 @@ fn test_relative_empty() {
 
 #[test]
 fn test_strip_trailing_spaces_from_opaque_path() {
+    // Only the space right before the query or fragment is percent-encoded
+    // by the parser (https://url.spec.whatwg.org/#opaque-path-state); earlier
+    // spaces are kept, and the setters strip trailing spaces they uncover.
     let mut url: Url = "data:space   ?query".parse().unwrap();
+    assert_eq!(url.as_str(), "data:space  %20?query");
     url.set_query(None);
-    assert_eq!(url.as_str(), "data:space");
+    assert_eq!(url.as_str(), "data:space  %20");
 
     let mut url: Url = "data:space   #hash".parse().unwrap();
+    assert_eq!(url.as_str(), "data:space  %20#hash");
     url.set_fragment(None);
-    assert_eq!(url.as_str(), "data:space");
+    assert_eq!(url.as_str(), "data:space  %20");
 }
 
 #[test]
@@ -1488,4 +1493,12 @@ fn issue_1112() {
     let mut url = Url::parse("a://h/x").unwrap();
     url.set_host(Some("")).unwrap();
     assert_eq!(url.as_str(), "a:///x");
+}
+
+#[test]
+fn opaque_path_space_before_query_or_fragment() {
+    // https://url.spec.whatwg.org/#opaque-path-state
+    assert_eq!(Url::parse("data: ?q").unwrap().as_str(), "data:%20?q");
+    assert_eq!(Url::parse("data:a #f").unwrap().as_str(), "data:a%20#f");
+    assert_eq!(Url::parse("data:a b").unwrap().as_str(), "data:a b");
 }
