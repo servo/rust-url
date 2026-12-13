@@ -1489,3 +1489,14 @@ fn issue_1112() {
     url.set_host(Some("")).unwrap();
     assert_eq!(url.as_str(), "a:///x");
 }
+
+#[test]
+fn empty_userinfo_with_missing_host_is_failure() {
+    // URL Standard, authority state: "@ flag is set and buffer is the empty string" -> failure,
+    // including at EOF and when the userinfo itself is empty.
+    for input in ["sc://@", "sc://:@", "sc://:@/", "sc://@?q", "sc://@#f", "sc://@/"] {
+        assert!(Url::parse(input).is_err(), "{input}");
+    }
+    assert_eq!(Url::parse("sc://u@h").unwrap().as_str(), "sc://u@h");
+    assert_eq!(Url::parse("sc://@h").unwrap().as_str(), "sc://h");
+}
