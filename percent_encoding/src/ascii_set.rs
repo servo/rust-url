@@ -210,6 +210,15 @@ mod tests {
         assert_eq!(ADDED, AsciiSet::EMPTY);
     }
 
+    /// `add` and `remove` still change the set for ASCII bytes when called at runtime.
+    #[test]
+    fn add_remove_ascii_at_runtime() {
+        for byte in 0x00..0x80 {
+            assert!(AsciiSet::EMPTY.add(byte).contains(byte));
+            assert!(!AsciiSet::EMPTY.complement().remove(byte).contains(byte));
+        }
+    }
+
     /// This test ensures that we can get the union of two sets as a constant value, which is
     /// useful for defining sets in a modular way.
     #[test]
