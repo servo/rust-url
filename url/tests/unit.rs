@@ -1489,3 +1489,61 @@ fn issue_1112() {
     url.set_host(Some("")).unwrap();
     assert_eq!(url.as_str(), "a:///x");
 }
+
+/// <https://url.spec.whatwg.org/#shorten-a-urls-path>
+/// Only a Windows drive letter that is the first segment of a file URL path survives `..`.
+#[test]
+fn issue_1113() {
+    let tests = [
+        ("https://example.com/a/c:/..", "https://example.com/a/"),
+        ("https://example.com/c:/..", "https://example.com/"),
+        ("foo://h/a/c:/..", "foo://h/a/"),
+        ("file:///a/c:/..", "file:///a/"),
+        ("file:///a/c|/..", "file:///a/"),
+        ("file:///C:/a/c:/..", "file:///C:/a/"),
+        ("file:///c:/..", "file:///c:/"),
+        ("file:///c:/../..", "file:///c:/"),
+        ("file:///c:/a/../..", "file:///c:/"),
+        ("file:///c|/..", "file:///c:/"),
+        ("file:///c:\\..", "file:///c:/"),
+        ("file://localhost/c:/..", "file:///c:/"),
+        // Not path[0]: the leading empty segment precedes the drive letter.
+        // The trailing `file:///` instead of `file://///` is the existing trim of leading empty segments.
+        ("file://///c:/..", "file:///"),
+        // Not path[0], and `c|` is not a normalized Windows drive letter.
+        ("file://host//c|/..", "file://host/"),
+    ];
+
+    for (input, expected) in &tests {
+        let url1 = Url::parse(input).unwrap();
+        assert_eq!(url1.as_str(), *expected, "input: {input:?}");
+        let url2 = Url::parse(url1.as_str()).unwrap();
+        assert_eq!(url2, url1, "input: {input:?}");
+    }
+
+    let mut url = Url::parse("https://example.com/").unwrap();
+    url.set_path("/a/c:/..");
+    assert_eq!(url.as_str(), "https://example.com/a/");
+
+    for (path, expected) in [
+        ("/c:/..", "file:///c:/"),
+        ("/c|/..", "file:///c:/"),
+        ("//c:/..", "file:///"),
+    ] {
+        let mut url = Url::parse("file:///x").unwrap();
+        url.set_path(path);
+        assert_eq!(url.as_str(), expected, "path: {path:?}");
+    }
+
+    let base = Url::parse("file:///a/c:/b").unwrap();
+    assert_eq!(base.join("..").unwrap().as_str(), "file:///a/");
+
+    // The backslash that starts the path after `localhost` is consumed by the path start state.
+    let violation = Cell::new(None);
+    let url = Url::options()
+        .syntax_violation_callback(Some(&|v| violation.set(Some(v))))
+        .parse("file://localhost\\c:/")
+        .unwrap();
+    assert_eq!(url.as_str(), "file:///c:/");
+    assert_eq!(violation.take(), Some(url::SyntaxViolation::Backslash));
+}
