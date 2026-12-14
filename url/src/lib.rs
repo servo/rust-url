@@ -2043,6 +2043,16 @@ impl Url {
                     None => {}
                 }
             }
+            // https://url.spec.whatwg.org/#host-state
+            // "Otherwise, if state override is given, buffer is the empty string,
+            // and either url includes credentials or url’s port is non-null, return."
+            if host_substr.is_empty()
+                && (self.port.is_some()
+                    || !self.username().is_empty()
+                    || !self.password().unwrap_or("").is_empty())
+            {
+                return Err(ParseError::EmptyHost);
+            }
             if SchemeType::from(self.scheme()).is_special() {
                 self.set_host_internal(Host::parse_cow(host_substr.into())?, None);
             } else {
