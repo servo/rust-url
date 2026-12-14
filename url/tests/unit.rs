@@ -1489,3 +1489,29 @@ fn issue_1112() {
     url.set_host(Some("")).unwrap();
     assert_eq!(url.as_str(), "a:///x");
 }
+
+/// `set_host(None)` used to assume an empty path ends the URL,
+/// and panicked when a query or fragment followed it.
+/// It also left `host()` returning `Some(Domain(""))`.
+#[test]
+fn issue_662() {
+    let tests = [
+        ("\nx--n://\u{b}#.", "x--n:/#."),
+        ("a://h?q", "a:/?q"),
+        ("a://h#f", "a:/#f"),
+        ("a://h?q#f", "a:/?q#f"),
+        ("a://h", "a:/"),
+        ("a://h/p?q#f", "a:/p?q#f"),
+        ("file://h/p", "file:///p"),
+    ];
+
+    for (input, expected) in &tests {
+        let mut url = Url::parse(input).unwrap();
+        url.set_host(None).unwrap();
+        assert_eq!(url.as_str(), *expected, "input: {input:?}");
+        assert_eq!(url.host(), None, "input: {input:?}");
+        assert!(!url.has_host(), "input: {:?}", input);
+        assert_eq!(url.path(), Url::parse(expected).unwrap().path());
+        assert_eq!(Url::parse(url.as_str()).unwrap(), url, "input: {input:?}");
+    }
+}
