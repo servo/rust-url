@@ -1318,11 +1318,7 @@ impl Parser<'_> {
                     debug_assert!(self.serialization.as_bytes()[segment_start - 1] == b'/');
                     self.serialization.truncate(segment_start);
                     if self.serialization.ends_with('/')
-                        && Parser::last_slash_can_be_removed(
-                            &self.serialization,
-                            path_start,
-                            scheme_type,
-                        )
+                        && self.last_slash_can_be_removed(path_start, scheme_type)
                     {
                         self.serialization.pop();
                     }
@@ -1382,11 +1378,8 @@ impl Parser<'_> {
         input
     }
 
-    fn last_slash_can_be_removed(
-        serialization: &str,
-        path_start: usize,
-        scheme_type: SchemeType,
-    ) -> bool {
+    fn last_slash_can_be_removed(&self, path_start: usize, scheme_type: SchemeType) -> bool {
+        let serialization = &self.serialization;
         let last_slash = serialization.len() - 1;
         // Do not remove the root slash, or the slash that ends `file://`.
         // The path is still empty there when a setter parses into it.
