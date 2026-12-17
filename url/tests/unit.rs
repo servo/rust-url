@@ -1490,6 +1490,16 @@ fn issue_1112() {
     assert_eq!(url.as_str(), "a:///x");
 }
 
+#[test]
+fn password_after_setting_empty_host_with_port() {
+    // The ':' left behind is the port separator, not a password separator.
+    let mut url = Url::parse("sc://test:12/").unwrap();
+    url.set_host(Some("")).unwrap();
+    assert_eq!(url.as_str(), "sc://:12/");
+    assert_eq!(url.username(), "");
+    assert_eq!(url.password(), None);
+}
+
 /// <https://url.spec.whatwg.org/#shorten-a-urls-path>
 /// Only a Windows drive letter that is the first segment of a file URL path survives `..`.
 #[test]
