@@ -953,6 +953,29 @@ fn test_syntax_violation_callback_types() {
 }
 
 #[test]
+fn test_relative_reference_with_three_or_more_solidi() {
+    // Against a special base, the special authority ignore slashes state
+    // skips every solidus, so a run of three or more still yields a host.
+    let base = Url::parse("http://example.org/").unwrap();
+    for input in ["///test", "////test", "/\\/test", "\\//test"] {
+        let url = Url::options().base_url(Some(&base)).parse(input).unwrap();
+        assert_eq!(url.as_str(), "http://test/");
+    }
+
+    // Against a non-special base, a third solidus ends an empty opaque
+    // host and no validation error is reported.
+    let base = Url::parse("foo://host/path").unwrap();
+    let violations = RefCell::new(Vec::new());
+    let url = Url::options()
+        .base_url(Some(&base))
+        .syntax_violation_callback(Some(&|v| violations.borrow_mut().push(v)))
+        .parse("///q")
+        .unwrap();
+    assert_eq!(url.as_str(), "foo:///q");
+    assert!(violations.borrow().is_empty());
+}
+
+#[test]
 fn test_options_reuse() {
     use url::SyntaxViolation::*;
     let violations = RefCell::new(Vec::new());
