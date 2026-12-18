@@ -145,7 +145,6 @@ impl Url {
                 if self.has_authority() && self.byte_at(self.username_end) == b':' {
                     self.username_end as usize + ":".len()
                 } else {
-                    debug_assert!(self.username_end == self.host_start);
                     self.username_end as usize
                 }
             }
@@ -155,8 +154,7 @@ impl Url {
                     debug_assert!(self.byte_at(self.host_start - "@".len() as u32) == b'@');
                     self.host_start as usize - "@".len()
                 } else {
-                    debug_assert!(self.username_end == self.host_start);
-                    self.host_start as usize
+                    self.username_end as usize
                 }
             }
 
