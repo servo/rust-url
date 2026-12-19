@@ -249,7 +249,35 @@ pub struct PercentDecode<'a> {
     bytes: slice::Iter<'a, u8>,
 }
 
-fn after_percent_sign(iter: &mut slice::Iter<'_, u8>) -> Option<u8> {
+/// Returns an option that contains the byte after the start of a
+/// percent-encoded byte sequence.
+///
+/// The iterator is advanced regardless of whether or not the
+/// previous byte was `b'%'`.
+///
+/// # Example
+///
+/// ```
+/// # use percent_encoding::after_percent_sign;
+/// // An iterator over the bytes in "a,b,c".
+/// let mut bytes = b"a%2Cb%2Cc".iter();
+///
+/// // A vec containing the comma separated chars.
+/// let mut chars = vec![];
+///
+/// // Iterate over each byte in bytes.
+/// while let Some(&byte) = bytes.next() {
+///     if byte == b'%' {
+///         assert_eq!(after_percent_sign(&mut bytes), Some(b','));
+///     } else {
+///         chars.push(char::from(byte));
+///     }
+/// }
+///
+/// assert_eq!(chars, vec!['a', 'b', 'c']);
+/// ```
+#[inline(always)]
+pub fn after_percent_sign(iter: &mut slice::Iter<'_, u8>) -> Option<u8> {
     let mut cloned_iter = iter.clone();
     let h = char::from(*cloned_iter.next()?).to_digit(16)?;
     let l = char::from(*cloned_iter.next()?).to_digit(16)?;
