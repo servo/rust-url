@@ -2051,9 +2051,7 @@ impl Url {
             // "Otherwise, if state override is given, buffer is the empty string,
             // and either url includes credentials or url’s port is non-null, return."
             if host_substr.is_empty()
-                && (self.port.is_some()
-                    || !self.username().is_empty()
-                    || !self.password().unwrap_or("").is_empty())
+                && (self.port.is_some() || !self.username().is_empty() || self.password().is_some())
             {
                 return Err(ParseError::EmptyHost);
             }
