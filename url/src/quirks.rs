@@ -146,6 +146,7 @@ pub fn host(url: &Url) -> &str {
 }
 
 /// Setter for <https://url.spec.whatwg.org/#dom-url-host>
+#[doc(alias = "set_domain")]
 #[allow(clippy::result_unit_err)]
 pub fn set_host(url: &mut Url, new_host: &str) -> Result<(), ()> {
     // If context object’s url’s cannot-be-a-base-URL flag is set, then return.
