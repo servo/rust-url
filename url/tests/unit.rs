@@ -1391,6 +1391,39 @@ fn test_quirks_set_port_tab_and_newline_only() {
     assert_eq!(url.port(), None);
 }
 
+#[test]
+fn test_quirks_set_host_tab_and_newline_and_empty_colon() {
+    // https://github.com/servo/rust-url/issues/1213
+    // The host setter runs the basic URL parser with host state override:
+    // ASCII tab/newline are removed from the input first, and a ':' with an
+    // empty host buffer is a host-missing error that leaves the URL alone.
+    let mut url = url::Url::parse("foo://h/p").unwrap();
+    assert_eq!(url::quirks::set_host(&mut url, ":"), Err(()));
+    assert_eq!(url.as_str(), "foo://h/p");
+    assert_eq!(url::quirks::set_host(&mut url, "\t:"), Err(()));
+    assert_eq!(url.as_str(), "foo://h/p");
+
+    let mut url = url::Url::parse("file://h/p").unwrap();
+    assert_eq!(url::quirks::set_host(&mut url, "\t"), Ok(()));
+    assert_eq!(url.as_str(), "file:///p");
+
+    let mut url = url::Url::parse("file://h/p").unwrap();
+    assert_eq!(url::quirks::set_host(&mut url, "\r\n\t"), Ok(()));
+    assert_eq!(url.as_str(), "file:///p");
+
+    let mut url = url::Url::parse("foo://h/p").unwrap();
+    assert_eq!(url::quirks::set_host(&mut url, "\n"), Ok(()));
+    assert_eq!(url.as_str(), "foo:///p");
+
+    let mut url = url::Url::parse("foo://h/p").unwrap();
+    assert_eq!(url::quirks::set_host(&mut url, "a\tb"), Ok(()));
+    assert_eq!(url.as_str(), "foo://ab/p");
+
+    let mut url = url::Url::parse("http://h/p").unwrap();
+    assert_eq!(url::quirks::set_host(&mut url, "\t"), Err(()));
+    assert_eq!(url.as_str(), "http://h/p");
+}
+
 #[cfg(feature = "serde")]
 #[test]
 fn serde_error_message() {
