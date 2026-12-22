@@ -1525,10 +1525,10 @@ fn issue_1112() {
 
 #[test]
 fn password_after_setting_empty_host_with_port() {
-    // The ':' left behind is the port separator, not a password separator.
+    // An empty host is refused while the URL has a port, so the URL is left unchanged.
     let mut url = Url::parse("sc://test:12/").unwrap();
-    url.set_host(Some("")).unwrap();
-    assert_eq!(url.as_str(), "sc://:12/");
+    assert_eq!(url.set_host(Some("")), Err(url::ParseError::EmptyHost));
+    assert_eq!(url.as_str(), "sc://test:12/");
     assert_eq!(url.username(), "");
     assert_eq!(url.password(), None);
 }
@@ -1589,4 +1589,26 @@ fn issue_1113() {
         .unwrap();
     assert_eq!(url.as_str(), "file:///c:/");
     assert_eq!(violation.take(), Some(url::SyntaxViolation::Backslash));
+}
+
+/// <https://url.spec.whatwg.org/#host-state>
+/// An empty host is refused while the URL has a port or credentials,
+/// since such a URL cannot be parsed back.
+#[test]
+fn issue_396() {
+    for input in ["a://h:1", "a://u@h", "a://:p@h", "a://u:p@h:1/x?q#f"] {
+        let mut url = Url::parse(input).unwrap();
+        assert_eq!(
+            url.set_host(Some("")),
+            Err(url::ParseError::EmptyHost),
+            "input: {input:?}"
+        );
+        assert_eq!(url.as_str(), input);
+        let _ = url.password();
+    }
+
+    let mut url = Url::parse("a://h/x").unwrap();
+    url.set_host(Some("")).unwrap();
+    assert_eq!(url.as_str(), "a:///x");
+    assert_eq!(Url::parse(url.as_str()).unwrap(), url);
 }
