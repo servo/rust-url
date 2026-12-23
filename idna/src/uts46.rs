@@ -459,7 +459,7 @@ enum AlreadyAsciiLabel<'a> {
 
 /// Performs the _VerifyDNSLength_ check on the output of the _ToASCII_ operation.
 ///
-/// If the second argument is `false`, the trailing root label dot is allowed.
+/// If the second argument is `true`, the trailing root label dot is allowed.
 ///
 /// # Panics
 ///

@@ -1084,11 +1084,14 @@ impl Url {
     /// # run().unwrap();
     /// ```
     pub fn password(&self) -> Option<&str> {
-        // This ':' is not the one marking a port number since a host can not be empty.
-        // (Except for file: URLs, which do not have port numbers.)
+        // The ':' after the username marks a password only if it comes
+        // before the host. With an empty host (possible for non-special
+        // schemes, e.g. after `set_host(Some(""))` on a URL with a port)
+        // that ':' is the port separator instead.
         if self.has_authority()
             && self.username_end != self.serialization.len() as u32
             && self.byte_at(self.username_end) == b':'
+            && self.username_end + 1 < self.host_start
         {
             debug_assert!(self.byte_at(self.host_start - 1) == b'@');
             Some(self.slice(self.username_end + 1..self.host_start - 1))
@@ -2017,6 +2020,7 @@ impl Url {
     /// a [`ParseError`] variant will be returned.
     ///
     /// [`ParseError`]: enum.ParseError.html
+    #[doc(alias = "set_domain")]
     pub fn set_host(&mut self, host: Option<&str>) -> Result<(), ParseError> {
         if self.cannot_be_a_base() {
             return Err(ParseError::SetHostOnCannotBeABaseUrl);

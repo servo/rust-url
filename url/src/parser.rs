@@ -526,6 +526,15 @@ impl Parser<'_> {
                 } else {
                     let path_start = self.serialization.len();
                     self.serialization.push('/');
+                    // https://url.spec.whatwg.org/#path-start-state
+                    // The path start state consumes a leading slash; pushing it above must not add an empty segment.
+                    let remaining = match remaining.split_first() {
+                        (Some(c @ ('/' | '\\')), rest) => {
+                            self.log_violation_if(Backslash, || c == '\\');
+                            rest
+                        }
+                        _ => remaining,
+                    };
                     self.parse_path(SchemeType::File, &mut has_host, path_start, remaining)
                 };
 
@@ -1313,7 +1322,7 @@ impl Parser<'_> {
                     debug_assert!(self.serialization.as_bytes()[segment_start - 1] == b'/');
                     self.serialization.truncate(segment_start);
                     if self.serialization.ends_with('/')
-                        && Parser::last_slash_can_be_removed(&self.serialization, path_start)
+                        && self.last_slash_can_be_removed(path_start, scheme_type)
                     {
                         self.serialization.pop();
                     }
@@ -1373,7 +1382,8 @@ impl Parser<'_> {
         input
     }
 
-    fn last_slash_can_be_removed(serialization: &str, path_start: usize) -> bool {
+    fn last_slash_can_be_removed(&self, path_start: usize, scheme_type: SchemeType) -> bool {
+        let serialization = &self.serialization;
         let last_slash = serialization.len() - 1;
         // Do not remove the root slash, or the slash that ends `file://`.
         // The path is still empty there when a setter parses into it.
@@ -1384,9 +1394,15 @@ impl Parser<'_> {
         // Parsing is quadratic when every double-dot segment at the root
         // searches the scheme and the authority too.
         match serialization[path_start..last_slash].rfind('/') {
-            // Do not remove a windows drive letter slash
+            // https://url.spec.whatwg.org/#shorten-a-urls-path
+            // "If url’s scheme is "file", path’s size is 1, and path[0] is a normalized Windows drive letter, then return."
+            // `slash == 0` is the root slash, so the segment before the last slash is path[0].
             Some(slash) => {
-                !path_starts_with_windows_drive_letter(&serialization[path_start + slash..])
+                !(scheme_type.is_file()
+                    && slash == 0
+                    && is_normalized_windows_drive_letter(
+                        &serialization[path_start + 1..last_slash],
+                    ))
             }
             None => false,
         }
@@ -1414,8 +1430,9 @@ impl Parser<'_> {
             let slash_position = self.serialization[path_start..].rfind('/').unwrap();
             // + 1 since rfind returns the position before the slash.
             let segment_start = path_start + slash_position + 1;
-            // Don’t pop a Windows drive letter
+            // Don’t pop a Windows drive letter that is the first segment of a file URL path
             if !(scheme_type.is_file()
+                && segment_start == path_start + 1
                 && is_normalized_windows_drive_letter(&self.serialization[segment_start..]))
             {
                 self.serialization.truncate(segment_start);
@@ -1775,16 +1792,6 @@ fn is_normalized_windows_drive_letter(segment: &str) -> bool {
 #[inline]
 pub fn is_windows_drive_letter(segment: &str) -> bool {
     segment.len() == 2 && starts_with_windows_drive_letter(segment)
-}
-
-/// Whether path starts with a root slash
-/// and a windows drive letter eg: "/c:" or "/a:/"
-fn path_starts_with_windows_drive_letter(s: &str) -> bool {
-    if let Some(c) = s.as_bytes().first() {
-        matches!(c, b'/' | b'\\' | b'?' | b'#') && starts_with_windows_drive_letter(&s[1..])
-    } else {
-        false
-    }
 }
 
 fn starts_with_windows_drive_letter(s: &str) -> bool {

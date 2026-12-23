@@ -146,6 +146,7 @@ pub fn host(url: &Url) -> &str {
 }
 
 /// Setter for <https://url.spec.whatwg.org/#dom-url-host>
+#[doc(alias = "set_domain")]
 #[allow(clippy::result_unit_err)]
 pub fn set_host(url: &mut Url, new_host: &str) -> Result<(), ()> {
     // If context object’s url’s cannot-be-a-base-URL flag is set, then return.
@@ -160,7 +161,7 @@ pub fn set_host(url: &mut Url, new_host: &str) -> Result<(), ()> {
     {
         let scheme = url.scheme();
         let scheme_type = SchemeType::from(scheme);
-        if scheme_type == SchemeType::File && new_host.is_empty() {
+        if scheme_type == SchemeType::File && input.is_empty() {
             url.set_host_internal(Host::Domain("".into()), None);
             return Ok(());
         }
@@ -168,6 +169,11 @@ pub fn set_host(url: &mut Url, new_host: &str) -> Result<(), ()> {
         if let Ok((h, remaining)) = Parser::parse_host(input, scheme_type) {
             host = h;
             opt_port = if let Some(remaining) = remaining.split_prefix(':') {
+                // A ':' with an empty host buffer is a host-missing error
+                // (https://url.spec.whatwg.org/#host-state).
+                if matches!(&host, Host::Domain(domain) if domain.is_empty()) {
+                    return Err(());
+                }
                 if remaining.is_empty() {
                     None
                 } else {

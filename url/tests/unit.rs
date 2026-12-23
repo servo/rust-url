@@ -1391,6 +1391,39 @@ fn test_quirks_set_port_tab_and_newline_only() {
     assert_eq!(url.port(), None);
 }
 
+#[test]
+fn test_quirks_set_host_tab_and_newline_and_empty_colon() {
+    // https://github.com/servo/rust-url/issues/1213
+    // The host setter runs the basic URL parser with host state override:
+    // ASCII tab/newline are removed from the input first, and a ':' with an
+    // empty host buffer is a host-missing error that leaves the URL alone.
+    let mut url = url::Url::parse("foo://h/p").unwrap();
+    assert_eq!(url::quirks::set_host(&mut url, ":"), Err(()));
+    assert_eq!(url.as_str(), "foo://h/p");
+    assert_eq!(url::quirks::set_host(&mut url, "\t:"), Err(()));
+    assert_eq!(url.as_str(), "foo://h/p");
+
+    let mut url = url::Url::parse("file://h/p").unwrap();
+    assert_eq!(url::quirks::set_host(&mut url, "\t"), Ok(()));
+    assert_eq!(url.as_str(), "file:///p");
+
+    let mut url = url::Url::parse("file://h/p").unwrap();
+    assert_eq!(url::quirks::set_host(&mut url, "\r\n\t"), Ok(()));
+    assert_eq!(url.as_str(), "file:///p");
+
+    let mut url = url::Url::parse("foo://h/p").unwrap();
+    assert_eq!(url::quirks::set_host(&mut url, "\n"), Ok(()));
+    assert_eq!(url.as_str(), "foo:///p");
+
+    let mut url = url::Url::parse("foo://h/p").unwrap();
+    assert_eq!(url::quirks::set_host(&mut url, "a\tb"), Ok(()));
+    assert_eq!(url.as_str(), "foo://ab/p");
+
+    let mut url = url::Url::parse("http://h/p").unwrap();
+    assert_eq!(url::quirks::set_host(&mut url, "\t"), Err(()));
+    assert_eq!(url.as_str(), "http://h/p");
+}
+
 #[cfg(feature = "serde")]
 #[test]
 fn serde_error_message() {
@@ -1499,4 +1532,72 @@ fn empty_userinfo_with_missing_host_is_failure() {
     }
     assert_eq!(Url::parse("sc://u@h").unwrap().as_str(), "sc://u@h");
     assert_eq!(Url::parse("sc://@h").unwrap().as_str(), "sc://h");
+}
+
+#[test]
+fn password_after_setting_empty_host_with_port() {
+    // The ':' left behind is the port separator, not a password separator.
+    let mut url = Url::parse("sc://test:12/").unwrap();
+    url.set_host(Some("")).unwrap();
+    assert_eq!(url.as_str(), "sc://:12/");
+    assert_eq!(url.username(), "");
+    assert_eq!(url.password(), None);
+}
+
+/// <https://url.spec.whatwg.org/#shorten-a-urls-path>
+/// Only a Windows drive letter that is the first segment of a file URL path survives `..`.
+#[test]
+fn issue_1113() {
+    let tests = [
+        ("https://example.com/a/c:/..", "https://example.com/a/"),
+        ("https://example.com/c:/..", "https://example.com/"),
+        ("foo://h/a/c:/..", "foo://h/a/"),
+        ("file:///a/c:/..", "file:///a/"),
+        ("file:///a/c|/..", "file:///a/"),
+        ("file:///C:/a/c:/..", "file:///C:/a/"),
+        ("file:///c:/..", "file:///c:/"),
+        ("file:///c:/../..", "file:///c:/"),
+        ("file:///c:/a/../..", "file:///c:/"),
+        ("file:///c|/..", "file:///c:/"),
+        ("file:///c:\\..", "file:///c:/"),
+        ("file://localhost/c:/..", "file:///c:/"),
+        // Not path[0]: the leading empty segment precedes the drive letter.
+        // The trailing `file:///` instead of `file://///` is the existing trim of leading empty segments.
+        ("file://///c:/..", "file:///"),
+        // Not path[0], and `c|` is not a normalized Windows drive letter.
+        ("file://host//c|/..", "file://host/"),
+    ];
+
+    for (input, expected) in &tests {
+        let url1 = Url::parse(input).unwrap();
+        assert_eq!(url1.as_str(), *expected, "input: {input:?}");
+        let url2 = Url::parse(url1.as_str()).unwrap();
+        assert_eq!(url2, url1, "input: {input:?}");
+    }
+
+    let mut url = Url::parse("https://example.com/").unwrap();
+    url.set_path("/a/c:/..");
+    assert_eq!(url.as_str(), "https://example.com/a/");
+
+    for (path, expected) in [
+        ("/c:/..", "file:///c:/"),
+        ("/c|/..", "file:///c:/"),
+        ("//c:/..", "file:///"),
+    ] {
+        let mut url = Url::parse("file:///x").unwrap();
+        url.set_path(path);
+        assert_eq!(url.as_str(), expected, "path: {path:?}");
+    }
+
+    let base = Url::parse("file:///a/c:/b").unwrap();
+    assert_eq!(base.join("..").unwrap().as_str(), "file:///a/");
+
+    // The backslash that starts the path after `localhost` is consumed by the path start state.
+    let violation = Cell::new(None);
+    let url = Url::options()
+        .syntax_violation_callback(Some(&|v| violation.set(Some(v))))
+        .parse("file://localhost\\c:/")
+        .unwrap();
+    assert_eq!(url.as_str(), "file:///c:/");
+    assert_eq!(violation.take(), Some(url::SyntaxViolation::Backslash));
 }
