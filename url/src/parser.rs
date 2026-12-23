@@ -890,8 +890,9 @@ impl Parser<'_> {
             }
             char_count += 1;
         }
-        // If an '@' was seen and the host buffer is empty (EOF, '/', '?', '#', or '\\'
-        // for special schemes follows it), the URL Standard returns failure.
+        // WHATWG URL Standard, authority state (https://url.spec.whatwg.org/#authority-state):
+        // if c is EOF, '/', '?', '#', or '\\' for special schemes, and atSignSeen is true
+        // and buffer is the empty string, return failure.
         if let Some((_, after_at)) = &last_at {
             let host_missing = match after_at.clone().split_first() {
                 (None, _) => true,
