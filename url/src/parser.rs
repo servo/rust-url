@@ -890,7 +890,7 @@ impl Parser<'_> {
             }
             char_count += 1;
         }
-        // WHATWG URL Standard, authority state (https://url.spec.whatwg.org/#authority-state):
+        // https://url.spec.whatwg.org/#authority-state:
         // if c is EOF, '/', '?', '#', or '\\' for special schemes, and atSignSeen is true
         // and buffer is the empty string, return failure.
         if let Some((_, after_at)) = &last_at {

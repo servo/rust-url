@@ -1525,7 +1525,7 @@ fn issue_1112() {
 
 #[test]
 fn empty_userinfo_with_missing_host_is_failure() {
-    // WHATWG URL Standard, authority state (https://url.spec.whatwg.org/#authority-state):
+    // https://url.spec.whatwg.org/#authority-state:
     // "@ flag is set and buffer is the empty string" -> failure, including at EOF and when
     // the userinfo itself is empty.
     for input in ["sc://@", "sc://:@", "sc://:@/", "sc://@?q", "sc://@#f", "sc://@/"] {
