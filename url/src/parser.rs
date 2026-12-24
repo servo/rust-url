@@ -897,7 +897,10 @@ impl Parser<'_> {
             match after_at.clone().split_first() {
                 (None, _) => return Err(ParseError::EmptyHost),
                 (Some(c), _)
-                    if c == '/' || c == '?' || c == '#' || (scheme_type.is_special() && c == '\\') =>
+                    if c == '/'
+                        || c == '?'
+                        || c == '#'
+                        || (scheme_type.is_special() && c == '\\') =>
                 {
                     return Err(ParseError::EmptyHost)
                 }
