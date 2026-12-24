@@ -894,14 +894,14 @@ impl Parser<'_> {
         // if c is EOF, '/', '?', '#', or '\\' for special schemes, and atSignSeen is true
         // and buffer is the empty string, return failure.
         if let Some((_, after_at)) = &last_at {
-            let host_missing = match after_at.clone().split_first() {
-                (None, _) => true,
-                (Some(c), _) => {
-                    c == '/' || c == '?' || c == '#' || (scheme_type.is_special() && c == '\\')
+            match after_at.clone().split_first() {
+                (None, _) => return Err(ParseError::EmptyHost),
+                (Some(c), _)
+                    if c == '/' || c == '?' || c == '#' || (scheme_type.is_special() && c == '\\') =>
+                {
+                    return Err(ParseError::EmptyHost)
                 }
-            };
-            if host_missing {
-                return Err(ParseError::EmptyHost);
+                _ => {}
             }
         }
         let (mut userinfo_char_count, remaining) = match last_at {
