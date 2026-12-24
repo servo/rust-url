@@ -1101,6 +1101,14 @@ fn test_slicing() {
             fragment: "fragment",
         },
         ExpectedSlices {
+            full: "https://user@domain.com/path/file.ext",
+            scheme: "https",
+            username: "user",
+            host: "domain.com",
+            path: "/path/file.ext",
+            ..Default::default()
+        },
+        ExpectedSlices {
             full: "https://domain.com:9742/path/file.ext#fragment",
             scheme: "https",
             host: "domain.com",
