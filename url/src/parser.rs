@@ -651,7 +651,7 @@ impl Parser<'_> {
                         };
                         self.serialization.push_str(before_query);
                         self.shorten_path(SchemeType::File, base_url.path_start as usize);
-                    let remaining = self.parse_path(
+                        let remaining = self.parse_path(
                             SchemeType::File,
                             &mut true,
                             base_url.path_start as usize,
@@ -672,7 +672,7 @@ impl Parser<'_> {
                         self.serialization.push_str("file:///");
                         let scheme_end = "file".len() as u32;
                         let path_start = "file://".len();
-                    let remaining =
+                        let remaining =
                             self.parse_path(SchemeType::File, &mut false, path_start, input);
                         let (query_start, fragment_start) =
                             self.parse_query_and_fragment(SchemeType::File, scheme_end, remaining)?;
