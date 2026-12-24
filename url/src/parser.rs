@@ -521,15 +521,13 @@ impl Parser<'_> {
                 let (path_start, host, remaining) = self.parse_file_host(input_after_next_char)?;
                 let host_end = to_u32(self.serialization.len())?;
                 let mut has_host = !matches!(host, HostInternal::None);
-                let mut has_host = !matches!(host, HostInternal::None);
-                let remaining = if path_start {
+                                let remaining = if path_start {
                     self.parse_path_start(SchemeType::File, &mut has_host, remaining)
                 } else {
                     let path_start = self.serialization.len();
                     self.serialization.push('/');
                     // https://url.spec.whatwg.org/#path-start-state
                     // The path start state consumes a leading slash; pushing it above must not add an empty segment.
-                    let mut has_host = !matches!(host, HostInternal::None);
                 let remaining = match remaining.split_first() {
                         (Some(c @ ('/' | '\\')), rest) => {
                             self.log_violation_if(Backslash, || c == '\\');
@@ -653,7 +651,6 @@ impl Parser<'_> {
                         };
                         self.serialization.push_str(before_query);
                         self.shorten_path(SchemeType::File, base_url.path_start as usize);
-                        let mut has_host = !matches!(host, HostInternal::None);
                 let remaining = self.parse_path(
                             SchemeType::File,
                             &mut true,
@@ -675,7 +672,6 @@ impl Parser<'_> {
                         self.serialization.push_str("file:///");
                         let scheme_end = "file".len() as u32;
                         let path_start = "file://".len();
-                        let mut has_host = !matches!(host, HostInternal::None);
                 let remaining =
                             self.parse_path(SchemeType::File, &mut false, path_start, input);
                         let (query_start, fragment_start) =
@@ -781,7 +777,6 @@ impl Parser<'_> {
                 let path_start = base_url.path_start;
                 self.serialization.push_str(base_url.slice(..path_start));
                 self.serialization.push('/');
-                let mut has_host = !matches!(host, HostInternal::None);
                 let remaining = self.parse_path(
                     scheme_type,
                     &mut true,
@@ -815,7 +810,6 @@ impl Parser<'_> {
                 {
                     self.serialization.push('/');
                 }
-                let mut has_host = !matches!(host, HostInternal::None);
                 let remaining = match input.split_first() {
                     (Some('/'), remaining) => self.parse_path(
                         scheme_type,
@@ -1548,7 +1542,6 @@ impl Parser<'_> {
             Some('?') => {
                 query_start = Some(to_u32(self.serialization.len())?);
                 self.serialization.push('?');
-                let mut has_host = !matches!(host, HostInternal::None);
                 let remaining = self.parse_query(scheme_type, scheme_end, input);
                 if let Some(remaining) = remaining {
                     input = remaining
