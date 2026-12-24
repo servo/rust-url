@@ -521,6 +521,7 @@ impl Parser<'_> {
                 let (path_start, host, remaining) = self.parse_file_host(input_after_next_char)?;
                 let host_end = to_u32(self.serialization.len())?;
                 let mut has_host = !matches!(host, HostInternal::None);
+                let mut has_host = !matches!(host, HostInternal::None);
                 let remaining = if path_start {
                     self.parse_path_start(SchemeType::File, &mut has_host, remaining)
                 } else {
@@ -528,7 +529,8 @@ impl Parser<'_> {
                     self.serialization.push('/');
                     // https://url.spec.whatwg.org/#path-start-state
                     // The path start state consumes a leading slash; pushing it above must not add an empty segment.
-                    let remaining = match remaining.split_first() {
+                    let mut has_host = !matches!(host, HostInternal::None);
+                let remaining = match remaining.split_first() {
                         (Some(c @ ('/' | '\\')), rest) => {
                             self.log_violation_if(Backslash, || c == '\\');
                             rest
@@ -558,16 +560,21 @@ impl Parser<'_> {
                 let host_start = "file://".len();
                 let mut host_end = host_start;
                 let mut host = HostInternal::None;
-                if !starts_with_windows_drive_letter_segment(&input_after_first_char) {
-                    if let Some(base_url) = base_file_url {
+                if let Some(base_url) = base_file_url {
+                    // The host is copied from the base URL even when the
+                    // path starts with, or inherits, a Windows drive letter.
+                    if let Some(host_str) = base_url.host_str() {
+                        if !host_str.is_empty() {
+                            self.serialization.push_str(host_str);
+                            host_end = self.serialization.len();
+                            host = base_url.host;
+                        }
+                    }
+                    if !starts_with_windows_drive_letter_segment(&input_after_first_char) {
                         let first_segment = base_url.path_segments().unwrap().next().unwrap();
                         if is_normalized_windows_drive_letter(first_segment) {
                             self.serialization.push('/');
                             self.serialization.push_str(first_segment);
-                        } else if let Some(host_str) = base_url.host_str() {
-                            self.serialization.push_str(host_str);
-                            host_end = self.serialization.len();
-                            host = base_url.host;
                         }
                     }
                 }
@@ -582,8 +589,9 @@ impl Parser<'_> {
                     input_after_first_char
                 };
 
+                let mut has_host = !matches!(host, HostInternal::None);
                 let remaining =
-                    self.parse_path(SchemeType::File, &mut false, host_end, parse_path_input);
+                    self.parse_path(SchemeType::File, &mut has_host, host_end, parse_path_input);
 
                 let host_start = host_start as u32;
 
@@ -645,7 +653,8 @@ impl Parser<'_> {
                         };
                         self.serialization.push_str(before_query);
                         self.shorten_path(SchemeType::File, base_url.path_start as usize);
-                        let remaining = self.parse_path(
+                        let mut has_host = !matches!(host, HostInternal::None);
+                let remaining = self.parse_path(
                             SchemeType::File,
                             &mut true,
                             base_url.path_start as usize,
@@ -666,7 +675,8 @@ impl Parser<'_> {
                         self.serialization.push_str("file:///");
                         let scheme_end = "file".len() as u32;
                         let path_start = "file://".len();
-                        let remaining =
+                        let mut has_host = !matches!(host, HostInternal::None);
+                let remaining =
                             self.parse_path(SchemeType::File, &mut false, path_start, input);
                         let (query_start, fragment_start) =
                             self.parse_query_and_fragment(SchemeType::File, scheme_end, remaining)?;
@@ -771,6 +781,7 @@ impl Parser<'_> {
                 let path_start = base_url.path_start;
                 self.serialization.push_str(base_url.slice(..path_start));
                 self.serialization.push('/');
+                let mut has_host = !matches!(host, HostInternal::None);
                 let remaining = self.parse_path(
                     scheme_type,
                     &mut true,
@@ -804,6 +815,7 @@ impl Parser<'_> {
                 {
                     self.serialization.push('/');
                 }
+                let mut has_host = !matches!(host, HostInternal::None);
                 let remaining = match input.split_first() {
                     (Some('/'), remaining) => self.parse_path(
                         scheme_type,
@@ -1536,6 +1548,7 @@ impl Parser<'_> {
             Some('?') => {
                 query_start = Some(to_u32(self.serialization.len())?);
                 self.serialization.push('?');
+                let mut has_host = !matches!(host, HostInternal::None);
                 let remaining = self.parse_query(scheme_type, scheme_end, input);
                 if let Some(remaining) = remaining {
                     input = remaining
