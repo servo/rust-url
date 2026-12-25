@@ -371,6 +371,12 @@ fn host() {
     assert!(Url::parse("http://2..2.3").is_err());
     assert!(Url::parse("http://42.0x1232131").is_err());
     assert!(Url::parse("http://192.168.0.257").is_err());
+    assert_host(
+        "http://192.168.0.1./",
+        Host::Ipv4(Ipv4Addr::new(192, 168, 0, 1)),
+    );
+    assert!(Url::parse("http://1.2.3.4.5/").is_err());
+    assert!(Url::parse("http://256.1.2.3/").is_err());
 
     assert_eq!(Host::Domain("foo"), Host::Domain("foo").to_owned());
     assert_ne!(Host::Domain("foo"), Host::Domain("bar").to_owned());
