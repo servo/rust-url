@@ -1247,6 +1247,31 @@ fn test_make_relative() {
             "http://127.0.0.1:8080/test/file.txt",
             "test/file.txt",
         ),
+        (
+            "http://127.0.0.1:8080/test/video",
+            "http://127.0.0.1:8080/test/",
+            "./",
+        ),
+        (
+            "http://127.0.0.1:8080/test/video",
+            "http://127.0.0.1:8080/test/?baz=meh#456",
+            "./?baz=meh#456",
+        ),
+        (
+            "http://127.0.0.1:8080/test/video?foo=bar",
+            "http://127.0.0.1:8080/test/video",
+            "video",
+        ),
+        (
+            "http://127.0.0.1:8080/test/?foo=bar",
+            "http://127.0.0.1:8080/test/#123",
+            "./#123",
+        ),
+        (
+            "http://127.0.0.1:8080/test/video",
+            "http://127.0.0.1:8080/test/a:b",
+            "./a:b",
+        ),
     ];
 
     for (base, uri, relative) in &tests {
