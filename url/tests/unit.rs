@@ -1604,3 +1604,20 @@ fn issue_1113() {
     assert_eq!(url.as_str(), "file:///c:/");
     assert_eq!(violation.take(), Some(url::SyntaxViolation::Backslash));
 }
+
+#[test]
+fn issue_1216_file_host_with_drive_letter() {
+    let url = url::Url::parse("file://h/C:/foo/bar").unwrap();
+    assert_eq!(url.as_str(), "file://h/C:/foo/bar");
+    assert_eq!(url.host_str(), Some("h"));
+    assert_eq!(url.path(), "/C:/foo/bar");
+
+    let base = url::Url::parse("file://h/C:/a/b").unwrap();
+    assert_eq!(base.join("/").unwrap().as_str(), "file://h/C:/");
+    assert_eq!(base.join("/x").unwrap().as_str(), "file://h/C:/x");
+    let base = url::Url::parse("file://host/path").unwrap();
+    assert_eq!(
+        base.join("/c:/foo/bar").unwrap().as_str(),
+        "file://host/c:/foo/bar"
+    );
+}
