@@ -12,7 +12,7 @@ readme = "../README.md"
 keywords = ["url", "parser"]
 categories = ["parser-implementations", "web-programming", "encoding", "no-std"]
 license = "MIT OR Apache-2.0"
-include = ["src/**/*", "LICENSE-*", "README.md", "tests/**"]
+include = ["src/**/*", "LICENSE-*", "README.md", "debug_metadata/*.natvis", "tests/**"]
 edition = "2018"
 rust-version = "1.63" # From libc
 
