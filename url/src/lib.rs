@@ -513,7 +513,8 @@ impl Url {
     ///
     /// [`join`]: #method.join
     pub fn make_relative(&self, url: &Self) -> Option<String> {
-        if self.cannot_be_a_base() {
+        // No relative reference resolves to a URL with an opaque path.
+        if self.cannot_be_a_base() || url.cannot_be_a_base() {
             return None;
         }
 
