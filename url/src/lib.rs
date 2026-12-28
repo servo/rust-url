@@ -2029,7 +2029,13 @@ impl Url {
         let scheme_type = SchemeType::from(self.scheme());
 
         if let Some(host) = host {
-            if host.is_empty() && scheme_type.is_special() && !scheme_type.is_file() {
+            // Like the parser, which rejects `foo://user@/` and `foo://:1/`.
+            if host.is_empty()
+                && ((scheme_type.is_special() && !scheme_type.is_file())
+                    || !self.username().is_empty()
+                    || self.password().is_some()
+                    || self.port().is_some())
+            {
                 return Err(ParseError::EmptyHost);
             }
             let mut host_substr = host;
