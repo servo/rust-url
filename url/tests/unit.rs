@@ -261,6 +261,110 @@ fn path_backslash_fun() {
 }
 
 #[test]
+fn path_segments_ignore_dot_segments_with_ascii_tab_or_newline() {
+    let double_dot_variants = [
+        "..",
+        ".\t.",
+        ".\n.",
+        ".\r.",
+        "\t..",
+        "..\t",
+        "..\r\n",
+        "\r\n.\t.\r\n",
+        "\t.\r.\n",
+    ];
+    let single_dot_variants = [".", ".\t", "\t.", "\n.", ".\r", "\n.\r"];
+
+    // Depth-1 base: single-slash traversal without pop_if_empty().
+    for seg in double_dot_variants.iter().chain(single_dot_variants.iter()) {
+        let mut url = "https://api.internal/public".parse::<Url>().unwrap();
+        url.path_segments_mut().unwrap().push(seg).push("admin");
+        assert_eq!(
+            url.as_str(),
+            "https://api.internal/public/admin",
+            "segment={seg:?}"
+        );
+    }
+
+    // Multi-level climb via documented pop_if_empty().push() idiom.
+    let mut url = "https://api.internal/a/b/c".parse::<Url>().unwrap();
+    for seg in [".\t.", ".\n.", ".\r.", "admin"] {
+        url.path_segments_mut().unwrap().pop_if_empty().push(seg);
+    }
+    assert_eq!(url.as_str(), "https://api.internal/a/b/c/admin");
+
+    // Trailing-slash base with pop_if_empty().push().
+    let mut url = "https://api.internal/v1/public/".parse::<Url>().unwrap();
+    url.path_segments_mut()
+        .unwrap()
+        .pop_if_empty()
+        .push(".\t.")
+        .pop_if_empty()
+        .push("admin");
+    assert_eq!(url.as_str(), "https://api.internal/v1/public/admin");
+
+    // Multiple hierarchical schemes: https, http, file, non-special.
+    for (base, expected) in [
+        ("https://api.internal/a/b", "https://api.internal/a/b/c"),
+        ("http://api.internal/a/b", "http://api.internal/a/b/c"),
+        ("file:///var/app/public", "file:///var/app/public/secret"),
+        ("foo://host/a/b", "foo://host/a/b/c"),
+        ("foo:/a/b", "foo:/a/b/c"),
+    ] {
+        let tail = if base.starts_with("file:") {
+            "secret"
+        } else {
+            "c"
+        };
+        let mut url = base.parse::<Url>().unwrap();
+        url.path_segments_mut().unwrap().push(".\t.").push(tail);
+        assert_eq!(url.as_str(), expected, "base={base}");
+    }
+
+    // Direct extend() batch on a base with query and fragment:
+    // filtered dot, UTF-8 segment with TAB, and empty-after-filtering CRLF segment.
+    let mut url = "https://example.net/base?a=1#frag".parse::<Url>().unwrap();
+    url.path_segments_mut()
+        .unwrap()
+        .extend(&[".\t.", ".\t中.", "\r\n"]);
+    assert_eq!(url.path(), "/base/.%E4%B8%AD./");
+    assert_eq!(url.query(), Some("a=1"));
+    assert_eq!(url.fragment(), Some("frag"));
+    url.check_invariants().unwrap();
+}
+
+#[test]
+fn path_segments_preserve_non_dot_and_empty_controls() {
+    // Positive controls: non-dot segments and empty-after-stripping inputs must not be ignored.
+    let positive_cases = [
+        ("", "https://example.net/base/"),
+        ("\t", "https://example.net/base/"),
+        ("\n\r", "https://example.net/base/"),
+        ("...", "https://example.net/base/..."),
+        (".\t.\t.", "https://example.net/base/..."),
+        (".a.", "https://example.net/base/.a."),
+        (" . . ", "https://example.net/base/%20.%20.%20"),
+        (".\u{000b}.", "https://example.net/base/.%0B."),
+        ("%2e%2e", "https://example.net/base/%252e%252e"),
+        (".%2e", "https://example.net/base/.%252e"),
+        ("a/b", "https://example.net/base/a%2Fb"),
+        ("a\\b", "https://example.net/base/a%5Cb"),
+    ];
+    for (seg, expected) in positive_cases {
+        let mut url = "https://example.net/base".parse::<Url>().unwrap();
+        url.path_segments_mut().unwrap().push(seg);
+        assert_eq!(url.as_str(), expected, "segment={seg:?}");
+    }
+
+    // Existing documented extend() behavior with literal "." and "..".
+    let mut url = "https://github.com/servo".parse::<Url>().unwrap();
+    url.path_segments_mut()
+        .unwrap()
+        .extend(&["..", "rust-url", ".", "pulls"]);
+    assert_eq!(url.as_str(), "https://github.com/servo/rust-url/pulls");
+}
+
+#[test]
 fn from_str() {
     assert!("http://testing.com/this".parse::<Url>().is_ok());
 }

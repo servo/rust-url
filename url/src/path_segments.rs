@@ -244,7 +244,7 @@ impl PathSegmentsMut<'_> {
             parser.context = parser::Context::PathSegmentSetter;
             for segment in segments {
                 let segment = segment.as_ref();
-                if matches!(segment, "." | "..") {
+                if is_dot_segment_ignoring_ascii_tab_or_newline(segment) {
                     continue;
                 }
                 if parser.serialization.len() > path_start + 1
@@ -264,4 +264,16 @@ impl PathSegmentsMut<'_> {
         });
         self
     }
+}
+
+/// Returns true if `segment` is `"."` or `".."` after skipping ASCII tab and newline bytes,
+/// matching `Parser::parse_path`.
+fn is_dot_segment_ignoring_ascii_tab_or_newline(segment: &str) -> bool {
+    let mut bytes = segment
+        .bytes()
+        .filter(|b| !matches!(b, b'\t' | b'\n' | b'\r'));
+    matches!(
+        (bytes.next(), bytes.next(), bytes.next()),
+        (Some(b'.'), None, None) | (Some(b'.'), Some(b'.'), None)
+    )
 }
