@@ -289,6 +289,10 @@ where
     let bytes = encoded_body_plus_fragment.as_bytes();
     let mut slice_start = 0;
     for (i, &byte) in bytes.iter().enumerate() {
+        // Already consumed as part of a percent-encoded byte.
+        if i < slice_start {
+            continue;
+        }
         // We only need to look for 5 different "special" byte values.
         // For everything else we make slices as large as possible, borrowing the input,
         // in order to make fewer write_all() calls.
@@ -302,13 +306,23 @@ where
             // Then deal with the special byte.
             match byte {
                 b'%' => {
-                    let l = bytes.get(i + 2).and_then(|&b| (b as char).to_digit(16));
-                    let h = bytes.get(i + 1).and_then(|&b| (b as char).to_digit(16));
-                    if let (Some(h), Some(l)) = (h, l) {
+                    // Ignore ASCII tabs or newlines like the URL parser would
+                    let mut following = bytes
+                        .iter()
+                        .enumerate()
+                        .skip(i + 1)
+                        .filter(|&(_, &b)| !matches!(b, b'\t' | b'\n' | b'\r'));
+                    let h = following
+                        .next()
+                        .and_then(|(_, &b)| (b as char).to_digit(16));
+                    let l = following
+                        .next()
+                        .and_then(|(j, &b)| Some((j, (b as char).to_digit(16)?)));
+                    if let (Some(h), Some((l_position, l))) = (h, l) {
                         // '%' followed by two ASCII hex digits
                         let one_byte = h as u8 * 0x10 + l as u8;
                         write_bytes(&[one_byte])?;
-                        slice_start = i + 3;
+                        slice_start = l_position + 1;
                     } else {
                         // Do nothing. Leave slice_start unchanged.
                         // The % sign will be part of the next slice.
