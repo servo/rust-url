@@ -1708,3 +1708,33 @@ fn issue_1113() {
     assert_eq!(url.as_str(), "file:///c:/");
     assert_eq!(violation.take(), Some(url::SyntaxViolation::Backslash));
 }
+
+#[test]
+fn relative_triple_slash() {
+    use std::cell::Cell;
+
+    let special_base = Url::parse("http://example.com/").unwrap();
+    for rel in ["///test", "////test"] {
+        let violation = Cell::new(None);
+        let url = Url::options()
+            .base_url(Some(&special_base))
+            .syntax_violation_callback(Some(&|v| violation.set(Some(v))))
+            .parse(rel)
+            .unwrap();
+        assert_eq!(url.as_str(), "http://test/", "rel: {rel:?}");
+        assert_eq!(
+            violation.take(),
+            Some(url::SyntaxViolation::ExpectedDoubleSlash)
+        );
+    }
+
+    let nonspecial_base = Url::parse("foo://h/p").unwrap();
+    let violation = Cell::new(None);
+    let url = Url::options()
+        .base_url(Some(&nonspecial_base))
+        .syntax_violation_callback(Some(&|v| violation.set(Some(v))))
+        .parse("///q")
+        .unwrap();
+    assert_eq!(url.as_str(), "foo:///q");
+    assert_eq!(violation.take(), None);
+}
