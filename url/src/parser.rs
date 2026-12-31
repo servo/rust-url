@@ -751,7 +751,7 @@ impl Parser<'_> {
             Some('#') => self.fragment_only(base_url, input),
             Some('/') | Some('\\') => {
                 let (slashes_count, remaining) = input.count_matching(|c| matches!(c, '/' | '\\'));
-                if slashes_count >= 2 {
+                if scheme_type.is_special() && slashes_count >= 2 {
                     self.log_violation_if(SyntaxViolation::ExpectedDoubleSlash, || {
                         input
                             .clone()
@@ -763,10 +763,16 @@ impl Parser<'_> {
                     debug_assert!(base_url.byte_at(scheme_end) == b':');
                     self.serialization
                         .push_str(base_url.slice(..scheme_end + 1));
+                    return self.after_double_slash(remaining, scheme_type, scheme_end);
+                }
+                if !scheme_type.is_special() {
                     if let Some(after_prefix) = input.split_prefix("//") {
+                        let scheme_end = base_url.scheme_end;
+                        debug_assert!(base_url.byte_at(scheme_end) == b':');
+                        self.serialization
+                            .push_str(base_url.slice(..scheme_end + 1));
                         return self.after_double_slash(after_prefix, scheme_type, scheme_end);
                     }
-                    return self.after_double_slash(remaining, scheme_type, scheme_end);
                 }
                 let path_start = base_url.path_start;
                 self.serialization.push_str(base_url.slice(..path_start));
