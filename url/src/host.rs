@@ -10,7 +10,6 @@ use crate::net::{Ipv4Addr, Ipv6Addr};
 use alloc::borrow::Cow;
 use alloc::borrow::ToOwned;
 use alloc::string::String;
-use alloc::vec::Vec;
 use core::cmp;
 use core::fmt::{self, Formatter};
 
@@ -339,30 +338,30 @@ fn parse_ipv4number(mut input: &str) -> Result<Option<u32>, ()> {
 
 /// <https://url.spec.whatwg.org/#concept-ipv4-parser>
 fn parse_ipv4addr(input: &str) -> ParseResult<Ipv4Addr> {
-    let mut parts: Vec<&str> = input.split('.').collect();
-    if parts.last() == Some(&"") {
-        parts.pop();
-    }
-    if parts.len() > 4 {
-        return Err(ParseError::InvalidIpv4Address);
-    }
-    let mut numbers: Vec<u32> = Vec::new();
-    for part in parts {
+    let input = input.strip_suffix('.').unwrap_or(input);
+    let mut numbers = [0u32; 4];
+    let mut len = 0;
+    for part in input.split('.') {
+        if len == numbers.len() {
+            return Err(ParseError::InvalidIpv4Address);
+        }
         match parse_ipv4number(part) {
-            Ok(Some(n)) => numbers.push(n),
+            Ok(Some(n)) => numbers[len] = n,
             Ok(None) => return Err(ParseError::InvalidIpv4Address), // u32 overflow
             Err(()) => return Err(ParseError::InvalidIpv4Address),
-        };
+        }
+        len += 1;
     }
-    let mut ipv4 = numbers.pop().expect("a non-empty list of numbers");
-    // Equivalent to: ipv4 >= 256 ** (4 − numbers.len())
-    if ipv4 > u32::MAX >> (8 * numbers.len() as u32) {
+    let last = len - 1;
+    let mut ipv4 = numbers[last];
+    // Equivalent to: ipv4 >= 256 ** (4 − last)
+    if ipv4 > u32::MAX >> (8 * last as u32) {
         return Err(ParseError::InvalidIpv4Address);
     }
-    if numbers.iter().any(|x| *x > 255) {
+    if numbers[..last].iter().any(|x| *x > 255) {
         return Err(ParseError::InvalidIpv4Address);
     }
-    for (counter, n) in numbers.iter().enumerate() {
+    for (counter, n) in numbers[..last].iter().enumerate() {
         ipv4 += n << (8 * (3 - counter as u32))
     }
     Ok(Ipv4Addr::from(ipv4))
