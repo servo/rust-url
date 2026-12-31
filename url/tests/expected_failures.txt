@@ -1,4 +1,3 @@
-</> against <file://h/C:/a/b>
 <file:\\\\//>
 <file:\\\\\\\\>
 <file:\\\\\\\\?fox>
@@ -18,11 +17,8 @@
 <C|/> against <file://host/dir/file>
 <C|\n/> against <file://host/dir/file>
 <C|\\> against <file://host/dir/file>
-</c:/foo/bar> against <file://host/path>
 <C|/> against <file://host/>
-</C:/> against <file://host/>
 <file:C:/> against <file://host/>
-<file:/C:/> against <file://host/>
 <file://localhost//a//../..//foo>
 <file://localhost////foo>
 <file:////foo>
