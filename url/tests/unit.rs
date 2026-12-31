@@ -1136,6 +1136,20 @@ fn test_non_special_path3() {
 }
 
 #[test]
+fn test_set_path_opaque_encodes_query_and_fragment_delimiters() {
+    let mut url = url::Url::parse("sc:x?query#fragment").unwrap();
+    url.set_path("a#b?c");
+    // `?` and `#` in the new path must not be reinterpreted as the start of
+    // the query or fragment when the serialization is parsed again. The
+    // existing query and fragment are preserved.
+    assert_eq!(url.as_str(), "sc:a%23b%3Fc?query#fragment");
+    assert_eq!(url.path(), "a%23b%3Fc");
+    assert_eq!(url.query(), Some("query"));
+    assert_eq!(url.fragment(), Some("fragment"));
+    assert_eq!(url::Url::parse(url.as_str()).unwrap(), url);
+}
+
+#[test]
 fn test_set_scheme_to_file_with_host() {
     let mut url: Url = "http://localhost:6767/foo/bar".parse().unwrap();
     let result = url.set_scheme("file");

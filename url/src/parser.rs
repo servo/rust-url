@@ -1451,6 +1451,11 @@ impl Parser<'_> {
                 Some(('?', _)) | Some(('#', _)) if self.context == Context::UrlParser => {
                     return input_before_c
                 }
+                // In a setter, `?` and `#` are part of the new path, so they
+                // must be percent-encoded rather than left to be reinterpreted
+                // as query/fragment delimiters when reparsing.
+                Some(('?', _)) => self.serialization.push_str("%3F"),
+                Some(('#', _)) => self.serialization.push_str("%23"),
                 Some((c, utf8_c)) => {
                     self.check_url_code_point(c, &input);
                     self.serialization
