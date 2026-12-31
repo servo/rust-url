@@ -573,13 +573,21 @@ impl Url {
             relative.push_str(url_path_segment);
         }
 
-        // Add the filename if they are not the same
-        if !relative.is_empty() || base_filename != url_filename {
+        // Add the filename if they are not the same. Also add it if only the
+        // base has a query: an empty path would keep the base's query.
+        if !relative.is_empty()
+            || base_filename != url_filename
+            || (self.query().is_some() && url.query().is_none())
+        {
             // If the URIs filename is empty this means that it was a directory
-            // so we'll have to append a '/'.
+            // so we'll have to append a '/'. When the directory is the base's
+            // own, use `./`, since a bare `/` would point to the root.
             //
             // Otherwise append it directly as the new filename.
             if url_filename.is_empty() {
+                if relative.is_empty() {
+                    relative.push('.');
+                }
                 relative.push('/');
             } else {
                 if !relative.is_empty() {
@@ -587,6 +595,11 @@ impl Url {
                 }
                 relative.push_str(url_filename);
             }
+        }
+
+        // A colon in the first segment would be read as a scheme
+        if relative.split('/').next().unwrap_or("").contains(':') {
+            relative.insert_str(0, "./");
         }
 
         // Query and fragment are only taken from the other URI
