@@ -145,6 +145,13 @@ pub fn host(url: &Url) -> &str {
     &url[Position::BeforeHost..Position::AfterPort]
 }
 
+/// Whether the host in the setter input of a `file:` URL is empty, because nothing
+/// comes before the end of the input or the first delimiter.
+/// <https://url.spec.whatwg.org/#file-host-state>
+fn has_empty_file_host(input: &Input<'_>) -> bool {
+    input.is_empty() || input.starts_with(|c| matches!(c, '/' | '\\' | '?' | '#'))
+}
+
 /// Setter for <https://url.spec.whatwg.org/#dom-url-host>
 #[doc(alias = "set_domain")]
 #[allow(clippy::result_unit_err)]
@@ -161,7 +168,7 @@ pub fn set_host(url: &mut Url, new_host: &str) -> Result<(), ()> {
     {
         let scheme = url.scheme();
         let scheme_type = SchemeType::from(scheme);
-        if scheme_type == SchemeType::File && input.is_empty() {
+        if scheme_type == SchemeType::File && has_empty_file_host(&input) {
             url.set_host_internal(Host::Domain("".into()), None);
             return Ok(());
         }
@@ -213,7 +220,7 @@ pub fn set_hostname(url: &mut Url, new_hostname: &str) -> Result<(), ()> {
     // Host parsing rules are strict we don't want to trim the input
     let input = Input::new_no_trim(new_hostname);
     let scheme_type = SchemeType::from(url.scheme());
-    if scheme_type == SchemeType::File && new_hostname.is_empty() {
+    if scheme_type == SchemeType::File && has_empty_file_host(&input) {
         url.set_host_internal(Host::Domain("".into()), None);
         return Ok(());
     }
@@ -290,16 +297,15 @@ pub fn set_pathname(url: &mut Url, new_pathname: &str) {
     if url.cannot_be_a_base() {
         return;
     }
-    if new_pathname.starts_with('/')
+    // Tabs and newlines are ignored, so look at the first character that counts.
+    let input = Input::new_no_trim(new_pathname);
+    if input.starts_with('/')
         || (SchemeType::from(url.scheme()).is_special()
             // \ is a segment delimiter for 'special' URLs"
-            && new_pathname.starts_with('\\'))
+            && input.starts_with('\\'))
     {
         url.set_path(new_pathname)
-    } else if SchemeType::from(url.scheme()).is_special()
-        || !new_pathname.is_empty()
-        || !url.has_host()
-    {
+    } else if SchemeType::from(url.scheme()).is_special() || !input.is_empty() || !url.has_host() {
         let mut path_to_set = String::from("/");
         path_to_set.push_str(new_pathname);
         url.set_path(&path_to_set)
