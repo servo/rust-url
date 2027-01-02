@@ -1528,6 +1528,63 @@ fn test_quirks_set_host_tab_and_newline_and_empty_colon() {
     assert_eq!(url.as_str(), "http://h/p");
 }
 
+#[test]
+fn test_quirks_set_host_file_url_delimiter_first() {
+    // https://github.com/servo/rust-url/issues/1228
+    for value in [
+        "", "\t", "/book", "\\book", "?book", "#book", "\n/book", "\t\\book",
+    ] {
+        let mut url = Url::parse("file://host/dir").unwrap();
+        assert_eq!(url::quirks::set_host(&mut url, value), Ok(()), "{value:?}");
+        assert_eq!(url.as_str(), "file:///dir", "{value:?}");
+
+        let mut url = Url::parse("file://host/dir").unwrap();
+        assert_eq!(
+            url::quirks::set_hostname(&mut url, value),
+            Ok(()),
+            "{value:?}"
+        );
+        assert_eq!(url.as_str(), "file:///dir", "{value:?}");
+    }
+
+    // A host before the delimiter is still used.
+    let mut url = Url::parse("file://host/dir").unwrap();
+    assert_eq!(url::quirks::set_host(&mut url, "other/book"), Ok(()));
+    assert_eq!(url.as_str(), "file://other/dir");
+
+    // Other special URLs can't have an empty host.
+    let mut url = Url::parse("https://host/dir").unwrap();
+    assert_eq!(url::quirks::set_host(&mut url, "/book"), Err(()));
+    assert_eq!(url::quirks::set_hostname(&mut url, "/book"), Err(()));
+    assert_eq!(url.as_str(), "https://host/dir");
+}
+
+#[test]
+fn test_quirks_set_pathname_tab_and_newline() {
+    // https://github.com/servo/rust-url/issues/1227
+    for (base, pathname, expected) in [
+        ("foo://host/dir", "\t", "foo://host"),
+        ("foo://host/dir", "\n/book", "foo://host/book"),
+        ("foo://host/dir", "\tbook", "foo://host/book"),
+        ("https://example.org/dir", "\t", "https://example.org/"),
+        (
+            "https://example.org/dir",
+            "\t/book",
+            "https://example.org/book",
+        ),
+        (
+            "https://example.org/dir",
+            "\r\n\\book",
+            "https://example.org/book",
+        ),
+        ("file:///dir", "\t/C|/x", "file:///C:/x"),
+    ] {
+        let mut url = Url::parse(base).unwrap();
+        url::quirks::set_pathname(&mut url, pathname);
+        assert_eq!(url.as_str(), expected, "{base} + {pathname:?}");
+    }
+}
+
 #[cfg(feature = "serde")]
 #[test]
 fn serde_error_message() {
